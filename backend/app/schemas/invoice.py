@@ -223,4 +223,7 @@ class InvoiceSummaryResponse(BaseModel):
     interest_principal: Decimal
     interest_includes_gst: bool
     partial_period_method: str
+    open_disputed_amount: Decimal
+    undisputed_amount: Decimal
+    reminders_paused_for_disputed_amount: bool
     interest_schedule: InterestScheduleResponse | None

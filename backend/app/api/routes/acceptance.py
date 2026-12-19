@@ -1,9 +1,10 @@
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import BusinessContext, get_business_context, require_role
@@ -15,6 +16,7 @@ from app.db.session import get_db
 from app.models.acceptance import AcceptanceEvent, AcceptanceToken
 from app.models.business import Business
 from app.models.buyer import Buyer
+from app.models.dispute import Dispute
 from app.models.invoice import Invoice
 from app.schemas.acceptance import (
     AcceptanceEventCreate,
@@ -87,6 +89,88 @@ def _enforce_public_rate_limit(request: Request) -> str:
     return ip
 
 
+def _handle_objection_dispute_automation(
+    db: Session,
+    inv: Invoice,
+    event: AcceptanceEvent,
+    actor_user_id: uuid.UUID | None,
+) -> None:
+    """Auto-open a dispute on objection_raised and withdraw it on objection_removed.
+
+    # VERIFY: On objection_raised, opens a buyer_objection dispute for the remaining
+    undisputed invoice total_amount (up to total_amount). On objection_removed, resolves
+    open buyer_objection disputes on the invoice as 'withdrawn'.
+    """
+    if event.kind == "objection_raised":
+        open_sum = db.execute(
+            select(func.coalesce(func.sum(Dispute.disputed_amount), 0)).where(
+                Dispute.business_id == inv.business_id,
+                Dispute.invoice_id == inv.id,
+                Dispute.status == "open",
+            )
+        ).scalar_one()
+        remaining = inv.total_amount - Decimal(str(open_sum)).quantize(Decimal("0.01"))
+        if remaining > Decimal("0.00"):
+            dispute = Dispute(
+                business_id=inv.business_id,
+                invoice_id=inv.id,
+                opened_on=event.occurred_on,
+                source="buyer_objection",
+                disputed_amount=remaining,
+                reason=event.note or "Buyer objection raised",
+                status="open",
+                acceptance_event_id=event.id,
+                created_by=actor_user_id,
+            )
+            db.add(dispute)
+            db.flush()
+            write_audit(
+                db,
+                business_id=inv.business_id,
+                actor_user_id=actor_user_id,
+                action="dispute.created",
+                entity_type="dispute",
+                entity_id=dispute.id,
+                payload={
+                    "invoice_id": str(inv.id),
+                    "source": "buyer_objection",
+                    "disputed_amount": str(remaining),
+                },
+            )
+    elif event.kind == "objection_removed":
+        open_disputes = (
+            db.execute(
+                select(Dispute).where(
+                    Dispute.business_id == inv.business_id,
+                    Dispute.invoice_id == inv.id,
+                    Dispute.status == "open",
+                    Dispute.source == "buyer_objection",
+                )
+            )
+            .scalars()
+            .all()
+        )
+        now = datetime.now(timezone.utc)
+        for dispute in open_disputes:
+            dispute.status = "resolved"
+            dispute.resolution = "withdrawn"
+            dispute.resolved_on = event.occurred_on
+            dispute.resolution_note = event.note
+            dispute.updated_at = now
+            write_audit(
+                db,
+                business_id=inv.business_id,
+                actor_user_id=actor_user_id,
+                action="dispute.resolved",
+                entity_type="dispute",
+                entity_id=dispute.id,
+                payload={
+                    "resolution": "withdrawn",
+                    "resolved_on": str(event.occurred_on),
+                },
+            )
+
+
 @router.post(
     "/businesses/{business_id}/invoices/{invoice_id}/acceptance-events",
     response_model=AcceptanceEventResponse,
@@ -112,6 +196,8 @@ def create_acceptance_event(
     )
     db.add(event)
     db.flush()
+
+    _handle_objection_dispute_automation(db, inv, event, ctx.user.id)
 
     write_audit(
         db,
@@ -368,6 +454,14 @@ def public_object_acceptance(
     )
     db.add(event)
     db.flush()
+
+    inv = db.execute(
+        select(Invoice).where(
+            Invoice.id == tok.invoice_id,
+            Invoice.business_id == tok.business_id,
+        )
+    ).scalar_one()
+    _handle_objection_dispute_automation(db, inv, event, None)
 
     write_audit(
         db,

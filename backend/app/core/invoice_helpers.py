@@ -1,3 +1,4 @@
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -12,6 +13,7 @@ from app.domain.eligibility import Eligibility, check_eligibility
 from app.domain.lifecycle import InvoiceStatus, derive_status
 from app.models.acceptance import AcceptanceEvent
 from app.models.business import Business
+from app.models.dispute import Dispute
 from app.models.invoice import Invoice
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -81,10 +83,26 @@ def compute_invoice_eligibility(
     )
 
 
+def open_disputed_amount_for_invoice(
+    db: Session, business_id: uuid.UUID, invoice_id: uuid.UUID
+) -> Decimal:
+    """Sum of open disputed amounts for an invoice."""
+    from sqlalchemy import func
+
+    total = db.execute(
+        select(func.coalesce(func.sum(Dispute.disputed_amount), 0)).where(
+            Dispute.business_id == business_id,
+            Dispute.invoice_id == invoice_id,
+            Dispute.status == "open",
+        )
+    ).scalar_one()
+    return Decimal(str(total)).quantize(Decimal("0.01"))
+
+
 def derive_invoice_dates_and_status(
     db: Session, invoice: Invoice, as_of: date
-) -> tuple[date | None, date | None, date | None, InvoiceStatus]:
-    """Load acceptance events and derive acceptance_date, appointed_day, interest_start, status."""
+) -> tuple[date | None, date | None, date | None, InvoiceStatus, Decimal]:
+    """Load acceptance events & disputes and derive acceptance_date, appointed_day, interest_start, status, open_disputed_amount."""
     events = (
         db.execute(
             select(AcceptanceEvent).where(
@@ -107,7 +125,12 @@ def derive_invoice_dates_and_status(
     )
     int_start = domain_interest_start(app_day) if app_day is not None else None
 
-    # Payments & disputes do not exist yet; treat paid_total as 0 and has_open_dispute as False.
+    open_disputed = open_disputed_amount_for_invoice(
+        db, invoice.business_id, invoice.id
+    )
+    has_open_dispute = open_disputed > Decimal("0")
+
+    # Payments do not exist yet; the next prompt will feed verified payments into paid_total.
     paid_total = Decimal("0.00")
     balance_due = invoice.total_amount - paid_total
     status_val = derive_status(
@@ -118,6 +141,6 @@ def derive_invoice_dates_and_status(
         as_of=as_of,
         balance_due=balance_due,
         paid_total=paid_total,
-        has_open_dispute=False,
+        has_open_dispute=has_open_dispute,
     )
-    return acc_date, app_day, int_start, status_val
+    return acc_date, app_day, int_start, status_val, open_disputed

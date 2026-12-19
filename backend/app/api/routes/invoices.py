@@ -1,3 +1,4 @@
+import re
 import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
@@ -180,7 +181,7 @@ def list_invoices(
     as_of = today_ist()
     enriched: list[InvoiceResponse] = []
     for inv in all_matching:
-        _, _, _, derived = derive_invoice_dates_and_status(db, inv, as_of)
+        _, _, _, derived, _ = derive_invoice_dates_and_status(db, inv, as_of)
         if status_filter and derived.value != status_filter.strip().upper():
             continue
         item = InvoiceResponse.model_validate(inv)
@@ -199,7 +200,7 @@ def get_invoice(
     db: Session = Depends(get_db),
 ) -> InvoiceResponse:
     inv = _get_invoice_or_404(db, ctx.business.id, invoice_id)
-    _, _, _, derived = derive_invoice_dates_and_status(db, inv, today_ist())
+    _, _, _, derived, _ = derive_invoice_dates_and_status(db, inv, today_ist())
     resp = InvoiceResponse.model_validate(inv)
     resp.status = derived.value
     return resp
@@ -283,7 +284,7 @@ def update_invoice(
             detail="Duplicate invoice number in financial year",
         ) from exc
     db.refresh(inv)
-    _, _, _, derived = derive_invoice_dates_and_status(db, inv, today_ist())
+    _, _, _, derived, _ = derive_invoice_dates_and_status(db, inv, today_ist())
     resp = InvoiceResponse.model_validate(inv)
     resp.status = derived.value
     return resp
@@ -309,13 +310,6 @@ def confirm_invoice(
 
     elig, reasons = compute_invoice_eligibility(ctx.business, inv)
     now = datetime.now(timezone.utc)
-    inv.confirmed_at = now
-    inv.confirmed_by = ctx.user.id
-    inv.eligibility_at_confirmation = {
-        "eligibility": elig.value,
-        "reasons": reasons,
-    }
-    inv.updated_at = now
 
     if inv.supersedes_invoice_id is not None:
         old_inv = db.execute(
@@ -324,10 +318,12 @@ def confirm_invoice(
                 Invoice.business_id == ctx.business.id,
             )
         ).scalar_one_or_none()
+        stripped_number = re.sub(r"-AMEND-[A-Za-z0-9]{4}$", "", inv.invoice_number)
         if old_inv is not None and old_inv.cancelled_at is None:
             old_inv.cancelled_at = now
-            old_inv.cancelled_reason = f"superseded by {inv.invoice_number}"
+            old_inv.cancelled_reason = f"superseded by {stripped_number}"
             old_inv.updated_at = now
+            db.flush()
             write_audit(
                 db,
                 business_id=ctx.business.id,
@@ -337,6 +333,31 @@ def confirm_invoice(
                 entity_id=old_inv.id,
                 payload={"reason": old_inv.cancelled_reason},
             )
+        if stripped_number != inv.invoice_number:
+            collision = db.execute(
+                select(Invoice.id).where(
+                    Invoice.business_id == ctx.business.id,
+                    Invoice.financial_year == inv.financial_year,
+                    Invoice.invoice_number == stripped_number,
+                    Invoice.cancelled_at.is_(None),
+                    Invoice.id != inv.id,
+                )
+            ).scalar_one_or_none()
+            if collision is not None:
+                db.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Cannot reuse invoice number '{stripped_number}' because another active invoice already uses it in FY {inv.financial_year}",
+                )
+            inv.invoice_number = stripped_number
+
+    inv.confirmed_at = now
+    inv.confirmed_by = ctx.user.id
+    inv.eligibility_at_confirmation = {
+        "eligibility": elig.value,
+        "reasons": reasons,
+    }
+    inv.updated_at = now
 
     write_audit(
         db,
@@ -349,7 +370,7 @@ def confirm_invoice(
     )
     db.commit()
     db.refresh(inv)
-    _, _, _, derived = derive_invoice_dates_and_status(db, inv, today_ist())
+    _, _, _, derived, _ = derive_invoice_dates_and_status(db, inv, today_ist())
     resp = InvoiceResponse.model_validate(inv)
     resp.status = derived.value
     return resp
@@ -459,9 +480,11 @@ def get_invoice_summary(
     settings = get_settings()
 
     elig, reasons = compute_invoice_eligibility(ctx.business, inv)
-    acc_date, app_day, int_start, status_val = derive_invoice_dates_and_status(
-        db, inv, effective_as_of
+    acc_date, app_day, int_start, status_val, open_disputed = (
+        derive_invoice_dates_and_status(db, inv, effective_as_of)
     )
+    undisputed_amount = max(Decimal("0.00"), inv.total_amount - open_disputed)
+    reminders_paused = open_disputed > Decimal("0.00")
 
     principal = (
         inv.total_amount if settings.INTEREST_INCLUDES_GST else inv.taxable_value
@@ -517,5 +540,8 @@ def get_invoice_summary(
         interest_principal=principal,
         interest_includes_gst=settings.INTEREST_INCLUDES_GST,
         partial_period_method=partial_method.value,
+        open_disputed_amount=open_disputed,
+        undisputed_amount=undisputed_amount,
+        reminders_paused_for_disputed_amount=reminders_paused,
         interest_schedule=schedule_resp,
     )

@@ -95,12 +95,40 @@ def _create_invoice(
     return res.json()
 
 
+@pytest.fixture(scope="module")
+def module_owner(throwaway_db) -> tuple[str, dict, str, str]:
+    """One registered owner + business + buyer shared across read/validation tests."""
+    from sqlalchemy.orm import sessionmaker
+
+    from app.db.session import get_db
+    from app.main import app
+
+    engine, _ = throwaway_db
+    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    def _override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = _override_get_db
+    try:
+        with TestClient(app) as c:
+            email, tokens = _register_and_login(c, prefix_or_email := None)
+            biz_id, buyer_id = _setup_biz_and_buyer(c, tokens, "Shared Module Works")
+            return email, tokens, biz_id, buyer_id
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_get_interest_rates_requires_auth_and_returns_seeded_rows(
-    client: TestClient,
+    client: TestClient, module_owner
 ) -> None:
     assert client.get("/interest-rates").status_code == 401
 
-    _, tokens = _register_and_login(client)
+    _, tokens, _, _ = module_owner
     res = client.get("/interest-rates", headers=_headers(tokens))
     assert res.status_code == 200
     rows = res.json()
@@ -109,14 +137,11 @@ def test_get_interest_rates_requires_auth_and_returns_seeded_rows(
     assert {"2025-04-01", "2025-12-05", "2026-12-04"}.issubset(dates)
 
 
-def test_invoice_validation_rejects_bad_amounts_and_agreement(
-    client: TestClient,
+def test_invoice_validation_rejects_total_mismatch(
+    client: TestClient, module_owner
 ) -> None:
-    _, tokens = _register_and_login(client)
-    biz_id, buyer_id = _setup_biz_and_buyer(client, tokens)
-
-    # Total mismatch
-    mismatch = client.post(
+    _, tokens, biz_id, buyer_id = module_owner
+    res = client.post(
         f"/businesses/{biz_id}/invoices",
         headers=_headers(tokens),
         json={
@@ -130,9 +155,13 @@ def test_invoice_validation_rejects_bad_amounts_and_agreement(
             "total_amount": "1200.00",
         },
     )
-    assert mismatch.status_code == 422
+    assert res.status_code == 422
 
-    # More than 2 decimal places
+
+def test_invoice_validation_rejects_more_than_2_decimals_and_over_max(
+    client: TestClient, module_owner
+) -> None:
+    _, tokens, biz_id, buyer_id = module_owner
     too_many_decimals = client.post(
         f"/businesses/{biz_id}/invoices",
         headers=_headers(tokens),
@@ -148,7 +177,6 @@ def test_invoice_validation_rejects_bad_amounts_and_agreement(
     )
     assert too_many_decimals.status_code == 422
 
-    # Above 9,999,999,999.99
     too_large = client.post(
         f"/businesses/{biz_id}/invoices",
         headers=_headers(tokens),
@@ -164,8 +192,12 @@ def test_invoice_validation_rejects_bad_amounts_and_agreement(
     )
     assert too_large.status_code == 422
 
-    # Written agreement without agreed_days
-    no_days = client.post(
+
+def test_invoice_validation_rejects_written_agreement_without_agreed_days(
+    client: TestClient, module_owner
+) -> None:
+    _, tokens, biz_id, buyer_id = module_owner
+    res = client.post(
         f"/businesses/{biz_id}/invoices",
         headers=_headers(tokens),
         json={
@@ -178,13 +210,14 @@ def test_invoice_validation_rejects_bad_amounts_and_agreement(
             "has_written_agreement": True,
         },
     )
-    assert no_days.status_code == 422
+    assert res.status_code == 422
 
 
-def test_invoice_rejects_buyer_from_another_business(client: TestClient) -> None:
-    _, owner_a = _register_and_login(client)
+def test_invoice_rejects_buyer_from_another_business(
+    client: TestClient, module_owner
+) -> None:
+    _, owner_a, biz_a, _ = module_owner
     _, owner_b = _register_and_login(client)
-    biz_a, _ = _setup_biz_and_buyer(client, owner_a, "Biz A")
     _, buyer_b = _setup_biz_and_buyer(client, owner_b, "Biz B")
 
     res = client.post(
@@ -203,31 +236,30 @@ def test_invoice_rejects_buyer_from_another_business(client: TestClient) -> None
 
 
 def test_invoice_number_uniqueness_by_business_fy_and_cancellation(
-    client: TestClient,
+    client: TestClient, module_owner
 ) -> None:
-    _, owner_a = _register_and_login(client)
+    _, owner_a, biz_a, buyer_a = module_owner
     _, owner_b = _register_and_login(client)
-    biz_a, buyer_a = _setup_biz_and_buyer(client, owner_a, "Biz A")
     biz_b, buyer_b = _setup_biz_and_buyer(client, owner_b, "Biz B")
 
+    inv_num = f"INV-UNIQ-{uuid.uuid4().hex[:5]}"
     inv1 = _create_invoice(
         client,
         owner_a,
         biz_a,
         buyer_a,
-        invoice_number="INV-001",
+        invoice_number=inv_num,
         invoice_date="2026-05-01",
         supply_date="2026-05-01",
     )
     assert inv1["financial_year"] == "2026-27"
 
-    # Duplicate in same business & FY -> 409
     dup = client.post(
         f"/businesses/{biz_a}/invoices",
         headers=_headers(owner_a),
         json={
             "buyer_id": buyer_a,
-            "invoice_number": "INV-001",
+            "invoice_number": inv_num,
             "invoice_date": "2026-06-01",
             "supply_date": "2026-06-01",
             "activity": "manufacturing",
@@ -236,31 +268,28 @@ def test_invoice_number_uniqueness_by_business_fy_and_cancellation(
     )
     assert dup.status_code == 409
 
-    # Same number in different FY -> allowed
     diff_fy = _create_invoice(
         client,
         owner_a,
         biz_a,
         buyer_a,
-        invoice_number="INV-001",
+        invoice_number=inv_num,
         invoice_date="2027-04-01",
         supply_date="2027-04-01",
     )
     assert diff_fy["financial_year"] == "2027-28"
 
-    # Same number in different business -> allowed
     diff_biz = _create_invoice(
         client,
         owner_b,
         biz_b,
         buyer_b,
-        invoice_number="INV-001",
+        invoice_number=inv_num,
         invoice_date="2026-05-01",
         supply_date="2026-05-01",
     )
-    assert diff_biz["invoice_number"] == "INV-001"
+    assert diff_biz["invoice_number"] == inv_num
 
-    # Cancel inv1 -> same number in same FY now allowed
     cancel = client.post(
         f"/businesses/{biz_a}/invoices/{inv1['id']}/cancel",
         headers=_headers(owner_a),
@@ -272,11 +301,39 @@ def test_invoice_number_uniqueness_by_business_fy_and_cancellation(
         owner_a,
         biz_a,
         buyer_a,
-        invoice_number="INV-001",
+        invoice_number=inv_num,
         invoice_date="2026-06-01",
         supply_date="2026-06-01",
     )
-    assert reused["invoice_number"] == "INV-001"
+    assert reused["invoice_number"] == inv_num
+
+
+def test_invoice_list_status_filter_before_pagination(client: TestClient) -> None:
+    _, owner = _register_and_login(client)
+    biz_id, buyer_id = _setup_biz_and_buyer(client, owner, "Paging Works")
+
+    for idx in range(3):
+        _create_invoice(
+            client, owner, biz_id, buyer_id, invoice_number=f"INV-PAGE-{idx}"
+        )
+    cancelled = _create_invoice(
+        client, owner, biz_id, buyer_id, invoice_number="INV-PAGE-CANC"
+    )
+    client.post(
+        f"/businesses/{biz_id}/invoices/{cancelled['id']}/cancel",
+        headers=_headers(owner),
+        json={"reason": "Void"},
+    )
+
+    page2 = client.get(
+        f"/businesses/{biz_id}/invoices?status=DRAFT&limit=2&offset=2",
+        headers=_headers(owner),
+    )
+    assert page2.status_code == 200
+    data = page2.json()
+    assert data["total"] == 3
+    assert len(data["items"]) == 1
+    assert data["items"][0]["status"] == "DRAFT"
 
 
 def test_invoice_roles_confirm_cancel_and_confirmed_patch_restrictions(
@@ -298,7 +355,6 @@ def test_invoice_roles_confirm_cancel_and_confirmed_patch_restrictions(
         json={"email": acct_email, "role": "accountant"},
     )
 
-    # Staff can create draft, cannot confirm
     inv = _create_invoice(client, staff, biz_id, buyer_id)
     assert (
         client.post(
@@ -308,7 +364,6 @@ def test_invoice_roles_confirm_cancel_and_confirmed_patch_restrictions(
         == 403
     )
 
-    # Accountant can confirm
     conf = client.post(
         f"/businesses/{biz_id}/invoices/{inv['id']}/confirm",
         headers=_headers(acct),
@@ -317,7 +372,6 @@ def test_invoice_roles_confirm_cancel_and_confirmed_patch_restrictions(
     assert conf.json()["confirmed_at"] is not None
     assert conf.json()["eligibility_at_confirmation"]["eligibility"] == "ELIGIBLE"
 
-    # Confirming twice -> 409
     assert (
         client.post(
             f"/businesses/{biz_id}/invoices/{inv['id']}/confirm",
@@ -326,7 +380,6 @@ def test_invoice_roles_confirm_cancel_and_confirmed_patch_restrictions(
         == 409
     )
 
-    # Confirmed invoice rejects amount edits (409), allows notes & po_number
     assert (
         client.patch(
             f"/businesses/{biz_id}/invoices/{inv['id']}",
@@ -344,7 +397,6 @@ def test_invoice_roles_confirm_cancel_and_confirmed_patch_restrictions(
     assert patched.json()["notes"] == "Updated note"
     assert patched.json()["po_number"] == "PO-999"
 
-    # Only owner can cancel
     assert (
         client.post(
             f"/businesses/{biz_id}/invoices/{inv['id']}/cancel",
@@ -371,11 +423,13 @@ def test_invoice_roles_confirm_cancel_and_confirmed_patch_restrictions(
     )
 
 
-def test_invoice_amend_and_confirm_cancels_old_invoice(client: TestClient) -> None:
-    _, owner = _register_and_login(client)
-    biz_id, buyer_id = _setup_biz_and_buyer(client, owner)
+def test_invoice_amend_reuses_original_number_and_cancels_old(
+    client: TestClient, module_owner
+) -> None:
+    _, owner, biz_id, buyer_id = module_owner
+    orig_num = f"INV-AMEND-{uuid.uuid4().hex[:5]}"
     old_inv = _create_invoice(
-        client, owner, biz_id, buyer_id, invoice_number="INV-AMEND-1"
+        client, owner, biz_id, buyer_id, invoice_number=orig_num
     )
     assert (
         client.post(
@@ -393,39 +447,66 @@ def test_invoice_amend_and_confirm_cancels_old_invoice(client: TestClient) -> No
     new_inv = amend.json()
     assert new_inv["supersedes_invoice_id"] == old_inv["id"]
     assert new_inv["confirmed_at"] is None
-
-    # Update draft number so it doesn't collide, then confirm
-    upd = client.patch(
-        f"/businesses/{biz_id}/invoices/{new_inv['id']}",
-        headers=_headers(owner),
-        json={"invoice_number": "INV-AMEND-1-REV"},
-    )
-    assert upd.status_code == 200
+    assert new_inv["invoice_number"].startswith(f"{orig_num}-AMEND-")
 
     conf_new = client.post(
         f"/businesses/{biz_id}/invoices/{new_inv['id']}/confirm",
         headers=_headers(owner),
     )
     assert conf_new.status_code == 200
+    assert conf_new.json()["invoice_number"] == orig_num
 
     old_after = client.get(
         f"/businesses/{biz_id}/invoices/{old_inv['id']}",
         headers=_headers(owner),
     ).json()
     assert old_after["cancelled_at"] is not None
-    assert "superseded by INV-AMEND-1-REV" in old_after["cancelled_reason"]
+    assert f"superseded by {orig_num}" in old_after["cancelled_reason"]
 
 
-def test_invoice_and_acceptance_tenant_isolation(client: TestClient) -> None:
-    _, owner_a = _register_and_login(client)
+def test_invoice_amend_confirm_collision_returns_409(
+    client: TestClient, module_owner
+) -> None:
+    _, owner, biz_id, buyer_id = module_owner
+    orig_num = f"INV-COL-{uuid.uuid4().hex[:5]}"
+    old_inv = _create_invoice(
+        client, owner, biz_id, buyer_id, invoice_number=orig_num
+    )
+    client.post(
+        f"/businesses/{biz_id}/invoices/{old_inv['id']}/confirm",
+        headers=_headers(owner),
+    )
+    new_inv = client.post(
+        f"/businesses/{biz_id}/invoices/{old_inv['id']}/amend",
+        headers=_headers(owner),
+    ).json()
+
+    # Cancel old_inv manually, then create another active invoice with orig_num
+    client.post(
+        f"/businesses/{biz_id}/invoices/{old_inv['id']}/cancel",
+        headers=_headers(owner),
+        json={"reason": "Manual cancel"},
+    )
+    _create_invoice(client, owner, biz_id, buyer_id, invoice_number=orig_num)
+
+    # Now confirming the amended draft would collide on stripped orig_num -> 409
+    res = client.post(
+        f"/businesses/{biz_id}/invoices/{new_inv['id']}/confirm",
+        headers=_headers(owner),
+    )
+    assert res.status_code == 409
+
+
+def test_invoice_and_acceptance_tenant_isolation(
+    client: TestClient, module_owner
+) -> None:
+    _, owner_a, biz_a, buyer_a = module_owner
     _, owner_b = _register_and_login(client)
-    biz_a, buyer_a = _setup_biz_and_buyer(client, owner_a, "Biz A")
     biz_b, _ = _setup_biz_and_buyer(client, owner_b, "Biz B")
 
     inv_a = _create_invoice(client, owner_a, biz_a, buyer_a)
     inv_a_id = inv_a["id"]
 
-    # Another business's user gets 404 on every endpoint for biz_a
     assert (
         client.get(f"/businesses/{biz_a}/invoices", headers=_headers(owner_b)).status_code
         == 404
@@ -444,13 +525,19 @@ def test_invoice_and_acceptance_tenant_isolation(client: TestClient) -> None:
         == 404
     )
     assert (
+        client.get(
+            f"/businesses/{biz_a}/invoices/{inv_a_id}/acceptance-events",
+            headers=_headers(owner_b),
+        ).status_code
+        == 404
+    )
+    assert (
         client.post(
             f"/businesses/{biz_a}/invoices/{inv_a_id}/acceptance-link",
             headers=_headers(owner_b),
         ).status_code
         == 404
     )
-    # Invoice A requested via business B's URL -> 404
     assert (
         client.get(
             f"/businesses/{biz_b}/invoices/{inv_a_id}", headers=_headers(owner_b)
@@ -459,13 +546,11 @@ def test_invoice_and_acceptance_tenant_isolation(client: TestClient) -> None:
     )
 
 
-def test_summary_golden_vector_gst_toggle_and_missing_rate_422(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+def test_summary_golden_vector_and_gst_toggle(
+    client: TestClient, module_owner, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _, owner = _register_and_login(client)
-    biz_id, buyer_id = _setup_biz_and_buyer(client, owner)
+    _, owner, biz_id, buyer_id = module_owner
 
-    # Accepted 2026-10-20 + 45 days -> appointed_day 2026-12-04, interest_start 2026-12-05
     inv = _create_invoice(
         client,
         owner,
@@ -484,8 +569,6 @@ def test_summary_golden_vector_gst_toggle_and_missing_rate_422(
         headers=_headers(owner),
     )
 
-    # Accept via buyer link? Use owner-recorded or buyer link; here we test buyer link on today's date,
-    # or for exact 2026-10-20 acceptance we record delivery_date = 2026-10-20 (deemed accepted 2026-10-20).
     summary = client.get(
         f"/businesses/{biz_id}/invoices/{inv['id']}/summary?as_of=2027-02-04",
         headers=_headers(owner),
@@ -508,7 +591,6 @@ def test_summary_golden_vector_gst_toggle_and_missing_rate_422(
     assert len(data["interest_schedule"]["rows"]) == len(expected.rows)
     assert data["interest_schedule"]["total_interest"] == "3149.41"
 
-    # Toggle INTEREST_INCLUDES_GST=False -> principal becomes taxable_value (84745.76)
     from app.core.config import get_settings
 
     monkeypatch.setenv("INTEREST_INCLUDES_GST", "false")
@@ -525,7 +607,11 @@ def test_summary_golden_vector_gst_toggle_and_missing_rate_422(
         monkeypatch.delenv("INTEREST_INCLUDES_GST", raising=False)
         get_settings.cache_clear()
 
-    # Missing rate before 2025-04-01 -> 422
+
+def test_summary_returns_422_when_no_rate_exists(
+    client: TestClient, module_owner
+) -> None:
+    _, owner, biz_id, buyer_id = module_owner
     old_inv = _create_invoice(
         client,
         owner,
@@ -546,12 +632,10 @@ def test_summary_golden_vector_gst_toggle_and_missing_rate_422(
     assert no_rate.status_code == 422
 
 
-def test_acceptance_objections_and_public_links(
-    client: TestClient, db_session: Session
+def test_acceptance_late_objection_ignored(
+    client: TestClient, module_owner
 ) -> None:
-    public_rate_limiter.clear()
-    _, owner = _register_and_login(client)
-    biz_id, buyer_id = _setup_biz_and_buyer(client, owner)
+    _, owner, biz_id, buyer_id = module_owner
     inv = _create_invoice(
         client,
         owner,
@@ -561,15 +645,12 @@ def test_acceptance_objections_and_public_links(
         supply_date="2026-08-01",
         delivery_date="2026-08-01",
     )
-    inv_id = inv["id"]
     client.post(
-        f"/businesses/{biz_id}/invoices/{inv_id}/confirm",
+        f"/businesses/{biz_id}/invoices/{inv['id']}/confirm",
         headers=_headers(owner),
     )
-
-    # Objection after 15 days (day 20) is ignored -> acceptance remains 2026-08-01
-    late_obj = client.post(
-        f"/businesses/{biz_id}/invoices/{inv_id}/acceptance-events",
+    late = client.post(
+        f"/businesses/{biz_id}/invoices/{inv['id']}/acceptance-events",
         headers=_headers(owner),
         json={
             "kind": "objection_raised",
@@ -577,16 +658,33 @@ def test_acceptance_objections_and_public_links(
             "note": "Late complaint",
         },
     )
-    assert late_obj.status_code == 201
-    s1 = client.get(
-        f"/businesses/{biz_id}/invoices/{inv_id}/summary?as_of=2026-09-01",
+    assert late.status_code == 201
+    s = client.get(
+        f"/businesses/{biz_id}/invoices/{inv['id']}/summary?as_of=2026-09-01",
         headers=_headers(owner),
     ).json()
-    assert s1["acceptance_date"] == "2026-08-01"
+    assert s["acceptance_date"] == "2026-08-01"
 
-    # Objection within 15 days (day 10) -> acceptance becomes None until removed
-    early_obj = client.post(
-        f"/businesses/{biz_id}/invoices/{inv_id}/acceptance-events",
+
+def test_acceptance_objection_and_removal_updates_date(
+    client: TestClient, module_owner
+) -> None:
+    _, owner, biz_id, buyer_id = module_owner
+    inv = _create_invoice(
+        client,
+        owner,
+        biz_id,
+        buyer_id,
+        invoice_date="2026-08-01",
+        supply_date="2026-08-01",
+        delivery_date="2026-08-01",
+    )
+    client.post(
+        f"/businesses/{biz_id}/invoices/{inv['id']}/confirm",
+        headers=_headers(owner),
+    )
+    client.post(
+        f"/businesses/{biz_id}/invoices/{inv['id']}/acceptance-events",
         headers=_headers(owner),
         json={
             "kind": "objection_raised",
@@ -594,17 +692,15 @@ def test_acceptance_objections_and_public_links(
             "note": "Damaged box",
         },
     )
-    assert early_obj.status_code == 201
     s2 = client.get(
-        f"/businesses/{biz_id}/invoices/{inv_id}/summary?as_of=2026-09-01",
+        f"/businesses/{biz_id}/invoices/{inv['id']}/summary?as_of=2026-09-01",
         headers=_headers(owner),
     ).json()
     assert s2["acceptance_date"] is None
-    assert s2["status"] == "AWAITING_ACCEPTANCE"
+    assert s2["status"] == "DISPUTED"
 
-    # Removal on 2026-08-25 -> acceptance becomes 2026-08-25
-    rem = client.post(
-        f"/businesses/{biz_id}/invoices/{inv_id}/acceptance-events",
+    client.post(
+        f"/businesses/{biz_id}/invoices/{inv['id']}/acceptance-events",
         headers=_headers(owner),
         json={
             "kind": "objection_removed",
@@ -612,14 +708,25 @@ def test_acceptance_objections_and_public_links(
             "note": "Replaced",
         },
     )
-    assert rem.status_code == 201
     s3 = client.get(
-        f"/businesses/{biz_id}/invoices/{inv_id}/summary?as_of=2026-09-01",
+        f"/businesses/{biz_id}/invoices/{inv['id']}/summary?as_of=2026-09-01",
         headers=_headers(owner),
     ).json()
     assert s3["acceptance_date"] == "2026-08-25"
 
-    # Public acceptance link: create, GET (only allowed fields), confirm (idempotent), revoke -> 404
+
+def test_public_acceptance_token_states_and_allowed_fields(
+    client: TestClient, module_owner, db_session: Session
+) -> None:
+    public_rate_limiter.clear()
+    _, owner, biz_id, buyer_id = module_owner
+    inv = _create_invoice(client, owner, biz_id, buyer_id)
+    inv_id = inv["id"]
+    client.post(
+        f"/businesses/{biz_id}/invoices/{inv_id}/confirm",
+        headers=_headers(owner),
+    )
+
     link_res = client.post(
         f"/businesses/{biz_id}/invoices/{inv_id}/acceptance-link",
         headers=_headers(owner),
@@ -637,7 +744,57 @@ def test_acceptance_objections_and_public_links(
         "buyer_name",
     }
 
-    assert client.get("/public/acceptance/nonexistent-token").status_code == 404
+    unknown = client.get("/public/acceptance/nonexistent-token")
+    assert unknown.status_code == 404
+
+    client.delete(
+        f"/businesses/{biz_id}/invoices/{inv_id}/acceptance-link",
+        headers=_headers(owner),
+    )
+    revoked = client.get(f"/public/acceptance/{token}")
+    assert revoked.status_code == 404
+    assert revoked.json()["detail"] == unknown.json()["detail"]
+
+    link2 = client.post(
+        f"/businesses/{biz_id}/invoices/{inv_id}/acceptance-link",
+        headers=_headers(owner),
+    )
+    token2 = link2.json()["path"].split("/accept/")[-1]
+    db_session.execute(
+        text(
+            "UPDATE acceptance_tokens SET expires_at = :past WHERE invoice_id = :iid AND revoked_at IS NULL"
+        ),
+        {
+            "past": datetime.now(timezone.utc) - timedelta(days=1),
+            "iid": uuid.UUID(inv_id),
+        },
+    )
+    db_session.commit()
+    expired = client.get(f"/public/acceptance/{token2}")
+    assert expired.status_code == 404
+    assert expired.json()["detail"] == unknown.json()["detail"]
+    public_rate_limiter.clear()
+
+
+def test_public_acceptance_confirm_idempotent_and_rate_limit(
+    client: TestClient, module_owner
+) -> None:
+    public_rate_limiter.clear()
+    _, owner, biz_id, buyer_id = module_owner
+    inv = _create_invoice(client, owner, biz_id, buyer_id)
+    inv_id = inv["id"]
+    client.post(
+        f"/businesses/{biz_id}/invoices/{inv_id}/confirm",
+        headers=_headers(owner),
+    )
+    token = (
+        client.post(
+            f"/businesses/{biz_id}/invoices/{inv_id}/acceptance-link",
+            headers=_headers(owner),
+        )
+        .json()["path"]
+        .split("/accept/")[-1]
+    )
 
     conf1 = client.post(
         f"/public/acceptance/{token}/confirm",
@@ -655,55 +812,41 @@ def test_acceptance_objections_and_public_links(
         f"/businesses/{biz_id}/invoices/{inv_id}/acceptance-events",
         headers=_headers(owner),
     ).json()
-    buyer_confirmed_events = [e for e in events if e["kind"] == "buyer_confirmed"]
-    assert len(buyer_confirmed_events) == 1
+    assert len([e for e in events if e["kind"] == "buyer_confirmed"]) == 1
 
-    # Revoke link -> 404
-    assert (
-        client.delete(
-            f"/businesses/{biz_id}/invoices/{inv_id}/acceptance-link",
-            headers=_headers(owner),
-        ).status_code
-        == 204
-    )
-    assert client.get(f"/public/acceptance/{token}").status_code == 404
+    public_rate_limiter.clear()
+    for _ in range(20):
+        client.get("/public/acceptance/unknown-rate-limit-test")
+    assert client.get("/public/acceptance/unknown-rate-limit-test").status_code == 429
+    public_rate_limiter.clear()
 
-    # Expired token -> 404
-    link2 = client.post(
-        f"/businesses/{biz_id}/invoices/{inv_id}/acceptance-link",
+
+def test_acceptance_events_immutable_in_sql(
+    client: TestClient, module_owner, db_session: Session
+) -> None:
+    _, owner, biz_id, buyer_id = module_owner
+    inv = _create_invoice(client, owner, biz_id, buyer_id)
+    inv_id = inv["id"]
+    client.post(
+        f"/businesses/{biz_id}/invoices/{inv_id}/confirm",
         headers=_headers(owner),
     )
-    token2 = link2.json()["path"].split("/accept/")[-1]
-    db_session.execute(
-        text(
-            "UPDATE acceptance_tokens SET expires_at = :past WHERE invoice_id = :iid AND revoked_at IS NULL"
-        ),
-        {
-            "past": datetime.now(timezone.utc) - timedelta(days=1),
-            "iid": uuid.UUID(inv_id),
-        },
+    client.post(
+        f"/businesses/{biz_id}/invoices/{inv_id}/acceptance-events",
+        headers=_headers(owner),
+        json={"kind": "delivery_recorded", "occurred_on": "2026-08-01"},
     )
-    db_session.commit()
-    assert client.get(f"/public/acceptance/{token2}").status_code == 404
 
-    # acceptance_events cannot be updated or deleted in SQL
     with pytest.raises(DBAPIError, match="append-only"):
         db_session.execute(
             text("UPDATE acceptance_events SET note = 'tamper' WHERE invoice_id = :iid"),
             {"iid": uuid.UUID(inv_id)},
         )
     db_session.rollback()
+
     with pytest.raises(DBAPIError, match="append-only"):
         db_session.execute(
             text("DELETE FROM acceptance_events WHERE invoice_id = :iid"),
             {"iid": uuid.UUID(inv_id)},
         )
     db_session.rollback()
-
-    # Public rate limit returns 429 after 20 requests per IP
-    public_rate_limiter.clear()
-    for _ in range(20):
-        client.get("/public/acceptance/unknown-rate-limit-test")
-    limited = client.get("/public/acceptance/unknown-rate-limit-test")
-    assert limited.status_code == 429
-    public_rate_limiter.clear()

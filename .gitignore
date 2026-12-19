@@ -31,3 +31,6 @@ Thumbs.db
 # Agent & skills local state
 .agents/
 skills-lock.json
+
+# Local file storage (dev only)
+backend/.local_storage/

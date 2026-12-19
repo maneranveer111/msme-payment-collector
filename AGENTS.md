@@ -10,3 +10,4 @@
 - Never commit secrets or real business data. Use made-up test data only.
 - Keep dependencies minimal and explain each new one in the commit message.
 - Prefer small, targeted changes over rewrites.
+- Local backend dev server ALWAYS runs on port 8001. Port 8000 belongs to another unrelated service and must never be used or killed. Do not use 8011 or any other port locally. Render keeps using $PORT.

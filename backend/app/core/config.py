@@ -37,6 +37,15 @@ class Settings(BaseSettings):
     INTEREST_INCLUDES_GST: bool = True  # VERIFY: whether statutory interest runs on GST
     PARTIAL_PERIOD_METHOD: str = "PRO_RATA_365"  # VERIFY: partial-month convention
     ACCEPTANCE_LINK_DAYS: int = 30
+    STORAGE_BACKEND: str = "local"
+    STORAGE_LOCAL_DIR: str = str(Path(__file__).resolve().parents[2] / ".local_storage")
+    S3_ENDPOINT_URL: str = ""
+    S3_BUCKET: str = ""
+    S3_ACCESS_KEY_ID: str = ""
+    S3_SECRET_ACCESS_KEY: str = ""
+    S3_REGION: str = "auto"
+    MAX_UPLOAD_MB: int = 5
+    MAX_BUSINESS_STORAGE_MB: int = 200
 
     @property
     def sqlalchemy_database_url(self) -> str:

@@ -41,12 +41,14 @@ alembic upgrade head
 From `backend/`:
 
 ```bash
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 8001
 ```
 
+On Windows PowerShell you can also run `.\run-dev.ps1` from `backend/`.
+
 Check endpoints:
-- `GET http://127.0.0.1:8000/health` (no DB access)
-- `GET http://127.0.0.1:8000/health/db` (runs `SELECT 1`)
+- `GET http://127.0.0.1:8001/health` (no DB access)
+- `GET http://127.0.0.1:8001/health/db` (runs `SELECT 1`)
 
 ### API Endpoints
 
@@ -87,6 +89,18 @@ Check endpoints:
 | `GET` | `/public/acceptance/{token}` | Public (token-gated, IP rate-limited) |
 | `POST` | `/public/acceptance/{token}/confirm` | Public (token-gated, IP rate-limited) |
 | `POST` | `/public/acceptance/{token}/object` | Public (token-gated, IP rate-limited) |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/documents` | `owner`, `staff`, `accountant` (multipart upload) |
+| `GET` | `/businesses/{business_id}/invoices/{invoice_id}/documents` | `owner`, `staff`, `accountant` |
+| `GET` | `/businesses/{business_id}/documents/{doc_id}/download` | `owner`, `staff`, `accountant` |
+| `DELETE` | `/businesses/{business_id}/documents/{doc_id}` | `owner` (soft delete with reason) |
+| `GET` | `/businesses/{business_id}/invoices/{invoice_id}/evidence-manifest` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/disputes` | `owner`, `staff`, `accountant` |
+| `GET` | `/businesses/{business_id}/invoices/{invoice_id}/disputes` | `owner`, `staff`, `accountant` |
+| `GET` | `/businesses/{business_id}/invoices/{invoice_id}/disputes/{dispute_id}` | `owner`, `staff`, `accountant` |
+| `PATCH` | `/businesses/{business_id}/invoices/{invoice_id}/disputes/{dispute_id}` | `owner`, `staff`, `accountant` (open only) |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/disputes/{dispute_id}/resolve` | `owner`, `accountant` |
+| `GET` | `/businesses/{business_id}/invoices/import-template` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/invoices/import` | `owner`, `staff`, `accountant` (`dry_run=true|false`) |
 
 ### 4. Run tests
 

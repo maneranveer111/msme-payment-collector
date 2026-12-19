@@ -2,6 +2,9 @@ from app.models.acceptance import AcceptanceEvent, AcceptanceToken
 from app.models.audit_log import AuditLog
 from app.models.business import Business
 from app.models.buyer import Buyer
+from app.models.dispute import Dispute
+from app.models.document import Document
+from app.models.import_batch import ImportBatch
 from app.models.interest_rate import InterestRate
 from app.models.invoice import Invoice
 from app.models.membership import Membership
@@ -14,6 +17,9 @@ __all__ = [
     "AuditLog",
     "Business",
     "Buyer",
+    "Dispute",
+    "Document",
+    "ImportBatch",
     "InterestRate",
     "Invoice",
     "Membership",

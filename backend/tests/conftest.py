@@ -41,22 +41,21 @@ def throwaway_db() -> Generator[tuple[Engine, str], None, None]:
     with admin_engine.connect() as conn:
         conn.execute(text(f'CREATE SCHEMA "{schema_name}"'))
         conn.commit()
-        conn.execute(text(f'SET search_path TO "{schema_name}"'))
-        conn.commit()
-        alembic_cfg.attributes["connection"] = conn
-        command.upgrade(alembic_cfg, "head")
-        conn.commit()
 
-    # Dedicated engine whose checked-out connections always target the throwaway schema
+    # Use a dedicated engine that sets search_path inside every transaction
+    # so it works reliably even through Neon's transaction-mode PgBouncer pooler.
     schema_engine = create_engine(
         db_url, pool_pre_ping=True, connect_args={"connect_timeout": 10}
     )
 
-    @event.listens_for(schema_engine, "connect")
-    def _set_search_path(dbapi_connection, _connection_record) -> None:
-        with dbapi_connection.cursor() as cur:
-            cur.execute(f'SET search_path TO "{schema_name}"')
-        dbapi_connection.commit()
+    @event.listens_for(schema_engine, "begin")
+    def _set_local_search_path(conn) -> None:
+        conn.execute(text(f'SET LOCAL search_path TO "{schema_name}"'))
+
+    with schema_engine.connect() as conn:
+        alembic_cfg.attributes["connection"] = conn
+        command.upgrade(alembic_cfg, "head")
+        conn.commit()
 
     try:
         yield schema_engine, schema_name
