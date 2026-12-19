@@ -1,0 +1,214 @@
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user
+from app.core.config import get_settings
+from app.core.security import (
+    create_access_token,
+    generate_refresh_token,
+    hash_password,
+    hash_refresh_token,
+    login_rate_limiter,
+    verify_password,
+)
+from app.db.session import get_db
+from app.models.business import Business
+from app.models.membership import Membership
+from app.models.refresh_token import RefreshToken
+from app.models.user import User
+from app.schemas.auth import (
+    LoginRequest,
+    MembershipSummary,
+    MeResponse,
+    RefreshRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserResponse,
+)
+
+router = APIRouter(tags=["auth"])
+
+_GENERIC_LOGIN_ERROR = "Invalid email or password"
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
+def _issue_token_pair(db: Session, user_id: uuid.UUID) -> tuple[str, str, RefreshToken]:
+    settings = get_settings()
+    access_token = create_access_token(user_id)
+    raw_refresh = generate_refresh_token()
+    refresh_row = RefreshToken(
+        user_id=user_id,
+        token_hash=hash_refresh_token(raw_refresh),
+        expires_at=datetime.now(timezone.utc)
+        + timedelta(days=settings.REFRESH_TOKEN_DAYS),
+    )
+    db.add(refresh_row)
+    db.flush()
+    return access_token, raw_refresh, refresh_row
+
+
+@router.post(
+    "/auth/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> User:
+    existing = db.execute(
+        select(User).where(func.lower(User.email) == payload.email)
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists",
+        )
+
+    user = User(
+        email=payload.email,
+        password_hash=hash_password(payload.password),
+        full_name=payload.full_name,
+    )
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists",
+        ) from exc
+    db.refresh(user)
+    return user
+
+
+@router.post("/auth/login", response_model=TokenResponse)
+def login(
+    payload: LoginRequest, request: Request, db: Session = Depends(get_db)
+) -> TokenResponse:
+    ip = _client_ip(request)
+    if login_rate_limiter.is_blocked(payload.email, ip):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Please try again later.",
+        )
+
+    user = db.execute(
+        select(User).where(func.lower(User.email) == payload.email)
+    ).scalar_one_or_none()
+    if user is None or not verify_password(payload.password, user.password_hash):
+        login_rate_limiter.record_failure(payload.email, ip)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=_GENERIC_LOGIN_ERROR,
+        )
+
+    login_rate_limiter.reset(payload.email, ip)
+    access_token, raw_refresh, _ = _issue_token_pair(db, user.id)
+    db.commit()
+    return TokenResponse(
+        access_token=access_token,
+        refresh_token=raw_refresh,
+        token_type="bearer",
+    )
+
+
+@router.post("/auth/refresh", response_model=TokenResponse)
+def refresh(payload: RefreshRequest, db: Session = Depends(get_db)) -> TokenResponse:
+    token_hash = hash_refresh_token(payload.refresh_token)
+    existing = db.execute(
+        select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+    ).scalar_one_or_none()
+
+    if existing is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid refresh token",
+        )
+
+    now = datetime.now(timezone.utc)
+    if existing.revoked_at is not None:
+        # Reuse detection: revoke all active refresh tokens for this user
+        db.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.user_id == existing.user_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token has been revoked",
+        )
+
+    if existing.expires_at <= now:
+        existing.revoked_at = now
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token expired",
+        )
+
+    access_token, new_raw_refresh, new_row = _issue_token_pair(db, existing.user_id)
+    existing.revoked_at = now
+    existing.replaced_by = new_row.id
+    db.commit()
+
+    return TokenResponse(
+        access_token=access_token,
+        refresh_token=new_raw_refresh,
+        token_type="bearer",
+    )
+
+
+@router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(payload: RefreshRequest, db: Session = Depends(get_db)) -> Response:
+    token_hash = hash_refresh_token(payload.refresh_token)
+    existing = db.execute(
+        select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+    ).scalar_one_or_none()
+    if existing is not None and existing.revoked_at is None:
+        existing.revoked_at = datetime.now(timezone.utc)
+        db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/me", response_model=MeResponse)
+def me(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MeResponse:
+    rows = db.execute(
+        select(Business.id, Business.name, Membership.role)
+        .join(Membership, Membership.business_id == Business.id)
+        .where(Membership.user_id == current_user.id)
+        .order_by(Business.created_at.asc())
+    ).all()
+    memberships = [
+        MembershipSummary(
+            business_id=row.id,
+            business_name=row.name,
+            role=row.role,
+        )
+        for row in rows
+    ]
+    return MeResponse(
+        id=current_user.id,
+        email=current_user.email,
+        full_name=current_user.full_name,
+        created_at=current_user.created_at,
+        memberships=memberships,
+    )

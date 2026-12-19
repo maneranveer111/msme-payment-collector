@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, String, func
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -10,6 +10,20 @@ from app.db.base import Base
 
 class Business(Base):
     __tablename__ = "businesses"
+    __table_args__ = (
+        CheckConstraint(
+            "enterprise_class IN ('micro', 'small', 'medium')",
+            name="ck_businesses_enterprise_class",
+        ),
+        CheckConstraint(
+            "activity IN ('manufacturing', 'services', 'trading')",
+            name="ck_businesses_activity",
+        ),
+        CheckConstraint(
+            "udyam_number IS NULL OR udyam_number = '' OR udyam_number ~ '^UDYAM-[A-Z]{2}-[0-9]{2}-[0-9]{7}$'",
+            name="ck_businesses_udyam_number",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -19,6 +33,11 @@ class Business(Base):
     udyam_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     enterprise_class: Mapped[str | None] = mapped_column(String(32), nullable=True)
     activity: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

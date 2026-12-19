@@ -30,10 +30,18 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     TICK_SECRET: str = ""
     DB_CONNECT_TIMEOUT: int = 10
+    JWT_SECRET: str = ""
+    ACCESS_TOKEN_MINUTES: int = 30
+    REFRESH_TOKEN_DAYS: int = 14
+    CORS_ORIGINS: str = "http://localhost:5173"
 
     @property
     def sqlalchemy_database_url(self) -> str:
         return normalize_database_url(self.DATABASE_URL)
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
 
 
 @lru_cache

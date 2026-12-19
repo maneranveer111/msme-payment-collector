@@ -1,10 +1,29 @@
 from fastapi import FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.routes.auth import router as auth_router
+from app.api.routes.businesses import router as businesses_router
+from app.api.routes.buyers import router as buyers_router
+from app.core.config import get_settings
 from app.db.session import get_session_factory
 
+settings = get_settings()
+
 app = FastAPI(title="MSME Payment Collector", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(auth_router)
+app.include_router(businesses_router)
+app.include_router(buyers_router)
 
 
 @app.get("/health")

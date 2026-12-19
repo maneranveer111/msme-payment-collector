@@ -48,6 +48,30 @@ Check endpoints:
 - `GET http://127.0.0.1:8000/health` (no DB access)
 - `GET http://127.0.0.1:8000/health/db` (runs `SELECT 1`)
 
+### API Endpoints
+
+| Method | Path | Allowed Roles / Auth |
+| --- | --- | --- |
+| `GET` | `/health` | Public (no DB) |
+| `GET` | `/health/db` | Public |
+| `POST` | `/auth/register` | Public |
+| `POST` | `/auth/login` | Public |
+| `POST` | `/auth/refresh` | Public (refresh token) |
+| `POST` | `/auth/logout` | Public (refresh token) |
+| `GET` | `/me` | Authenticated user |
+| `POST` | `/businesses` | Authenticated user |
+| `GET` | `/businesses` | Authenticated user (member businesses) |
+| `GET` | `/businesses/{business_id}` | `owner`, `staff`, `accountant` |
+| `PATCH` | `/businesses/{business_id}` | `owner` |
+| `GET` | `/businesses/{business_id}/members` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/members` | `owner` |
+| `DELETE` | `/businesses/{business_id}/members/{user_id}` | `owner` |
+| `POST` | `/businesses/{business_id}/buyers` | `owner`, `staff`, `accountant` |
+| `GET` | `/businesses/{business_id}/buyers` | `owner`, `staff`, `accountant` |
+| `GET` | `/businesses/{business_id}/buyers/{buyer_id}` | `owner`, `staff`, `accountant` |
+| `PATCH` | `/businesses/{business_id}/buyers/{buyer_id}` | `owner`, `staff`, `accountant` |
+| `DELETE` | `/businesses/{business_id}/buyers/{buyer_id}` | `owner` (archives buyer) |
+
 ### 4. Run tests
 
 From `backend/`:

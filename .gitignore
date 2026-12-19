@@ -27,3 +27,7 @@ htmlcov/
 Thumbs.db
 .vscode/
 .idea/
+
+# Agent & skills local state
+.agents/
+skills-lock.json
