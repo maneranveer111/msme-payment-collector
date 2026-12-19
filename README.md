@@ -71,6 +71,22 @@ Check endpoints:
 | `GET` | `/businesses/{business_id}/buyers/{buyer_id}` | `owner`, `staff`, `accountant` |
 | `PATCH` | `/businesses/{business_id}/buyers/{buyer_id}` | `owner`, `staff`, `accountant` |
 | `DELETE` | `/businesses/{business_id}/buyers/{buyer_id}` | `owner` (archives buyer) |
+| `GET` | `/interest-rates` | Authenticated user |
+| `POST` | `/businesses/{business_id}/invoices` | `owner`, `staff`, `accountant` |
+| `GET` | `/businesses/{business_id}/invoices` | `owner`, `staff`, `accountant` |
+| `GET` | `/businesses/{business_id}/invoices/{invoice_id}` | `owner`, `staff`, `accountant` |
+| `PATCH` | `/businesses/{business_id}/invoices/{invoice_id}` | `owner`, `staff`, `accountant` (drafts: any field; confirmed: `notes`, `po_number` only) |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/confirm` | `owner`, `accountant` |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/cancel` | `owner` |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/amend` | `owner`, `accountant` |
+| `GET` | `/businesses/{business_id}/invoices/{invoice_id}/summary` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/acceptance-events` | `owner`, `staff`, `accountant` |
+| `GET` | `/businesses/{business_id}/invoices/{invoice_id}/acceptance-events` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/acceptance-link` | `owner`, `staff`, `accountant` |
+| `DELETE` | `/businesses/{business_id}/invoices/{invoice_id}/acceptance-link` | `owner`, `staff`, `accountant` |
+| `GET` | `/public/acceptance/{token}` | Public (token-gated, IP rate-limited) |
+| `POST` | `/public/acceptance/{token}/confirm` | Public (token-gated, IP rate-limited) |
+| `POST` | `/public/acceptance/{token}/object` | Public (token-gated, IP rate-limited) |
 
 ### 4. Run tests
 

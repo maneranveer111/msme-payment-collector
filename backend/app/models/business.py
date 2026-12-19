@@ -31,8 +31,8 @@ class Business(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     udyam_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
     udyam_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    enterprise_class: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    activity: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    enterprise_class: Mapped[str] = mapped_column(String(32), nullable=False)
+    activity: Mapped[str] = mapped_column(String(64), nullable=False)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),

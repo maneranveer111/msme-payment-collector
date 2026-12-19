@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_MINUTES: int = 30
     REFRESH_TOKEN_DAYS: int = 14
     CORS_ORIGINS: str = "http://localhost:5173"
+    INTEREST_INCLUDES_GST: bool = True  # VERIFY: whether statutory interest runs on GST
+    PARTIAL_PERIOD_METHOD: str = "PRO_RATA_365"  # VERIFY: partial-month convention
+    ACCEPTANCE_LINK_DAYS: int = 30
 
     @property
     def sqlalchemy_database_url(self) -> str:

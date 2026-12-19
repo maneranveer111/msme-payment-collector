@@ -97,3 +97,32 @@ class LoginRateLimiter:
 
 
 login_rate_limiter = LoginRateLimiter(max_attempts=5, window_seconds=15 * 60)
+
+
+class PublicIpRateLimiter:
+    """In-memory sliding-window rate limiter keyed by client IP.
+
+    Note: In-memory state resets when the free-tier web service restarts or sleeps.
+    """
+
+    def __init__(self, max_requests: int = 20, window_seconds: int = 900) -> None:
+        self._max_requests = max_requests
+        self._window_seconds = window_seconds
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+
+    def allow(self, ip: str) -> bool:
+        now = time.monotonic()
+        cutoff = now - self._window_seconds
+        dq = self._hits[ip]
+        while dq and dq[0] <= cutoff:
+            dq.popleft()
+        if len(dq) >= self._max_requests:
+            return False
+        dq.append(now)
+        return True
+
+    def clear(self) -> None:
+        self._hits.clear()
+
+
+public_rate_limiter = PublicIpRateLimiter(max_requests=20, window_seconds=15 * 60)

@@ -9,7 +9,10 @@ from sqlalchemy.orm import Session
 def test_audit_log_blocks_update_and_delete(db_session: Session) -> None:
     business_id = uuid.uuid4()
     db_session.execute(
-        text("INSERT INTO businesses (id, name) VALUES (:id, :name)"),
+        text(
+            "INSERT INTO businesses (id, name, enterprise_class, activity) "
+            "VALUES (:id, :name, 'micro', 'manufacturing')"
+        ),
         {"id": business_id, "name": "Test Engineering Works"},
     )
     row = db_session.execute(
