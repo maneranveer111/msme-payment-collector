@@ -1,0 +1,12 @@
+# Project rules (read before every task)
+- Money is Python Decimal and Postgres NUMERIC(14,2). Never float.
+- Due dates, interest and payment allocation live only in backend/app/domain/ as pure functions (no DB, no AI, no network). They follow LEGAL_RULES.md. Every change needs a test first.
+- Append-only tables: payments, adjustments, payment_allocations, interest_runs, audit_log. Code never UPDATEs or DELETEs them. Corrections are new rows.
+- Multi-tenant: every tenant table has business_id and every query is scoped by it. Add a test that tries cross-tenant access.
+- No background workers. Background work = a jobs table in Postgres + an in-process scheduler + a POST /internal/tick endpoint protected by a secret header. Jobs must be idempotent and safe to retry.
+- GET /health must never touch the database.
+- Files go to object storage, never the local disk. Email goes through an HTTP API, never SMTP.
+- An LLM may only pre-fill form fields. It never triggers actions or makes calculations.
+- Never commit secrets or real business data. Use made-up test data only.
+- Keep dependencies minimal and explain each new one in the commit message.
+- Prefer small, targeted changes over rewrites.

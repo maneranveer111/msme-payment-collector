@@ -1,1 +1,70 @@
-# msme-payment-collector
+# MSME Payment Collector
+
+Backend skeleton for the MSME Payment Collector (FastAPI + SQLAlchemy 2 + psycopg 3 + Alembic + Neon Postgres).
+
+See `AGENTS.md` and `LEGAL_RULES.md` before making changes.
+
+## Local Setup (No Docker)
+
+### 1. Create a virtual environment and install dependencies
+
+**Windows (PowerShell):**
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+**macOS / Linux:**
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+Edit `backend/.env` and set `DATABASE_URL` to your Neon Postgres connection string (and `TEST_DATABASE_URL` to a separate Neon branch if running database tests).
+
+### 2. Run database migrations
+
+From `backend/` (with the virtual environment activated):
+
+```bash
+alembic upgrade head
+```
+
+### 3. Run the API server
+
+From `backend/`:
+
+```bash
+uvicorn app.main:app --reload --port 8000
+```
+
+Check endpoints:
+- `GET http://127.0.0.1:8000/health` (no DB access)
+- `GET http://127.0.0.1:8000/health/db` (runs `SELECT 1`)
+
+### 4. Run tests
+
+From `backend/`:
+
+```bash
+pytest
+```
+
+To also run the `audit_log` immutability trigger test against a separate Neon test branch:
+
+**Windows (PowerShell):**
+```powershell
+$env:TEST_DATABASE_URL="postgresql://user:password@ep-test-branch.aws.neon.tech/neondb?sslmode=require"
+pytest
+```
+
+**macOS / Linux:**
+```bash
+TEST_DATABASE_URL="postgresql://user:password@ep-test-branch.aws.neon.tech/neondb?sslmode=require" pytest
+```

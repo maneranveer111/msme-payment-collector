@@ -1,0 +1,41 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+
+
+def normalize_database_url(url: str) -> str:
+    """Normalize a Postgres URL to use the psycopg (v3) SQLAlchemy dialect."""
+    if not url:
+        return ""
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://") :]
+    return url
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_file=str(_ENV_FILE),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    DATABASE_URL: str = ""
+    APP_ENV: str = "development"
+    TICK_SECRET: str = ""
+    DB_CONNECT_TIMEOUT: int = 10
+
+    @property
+    def sqlalchemy_database_url(self) -> str:
+        return normalize_database_url(self.DATABASE_URL)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,9 @@
+[project]
+name = "msme-payment-collector-backend"
+version = "0.1.0"
+description = "Backend for MSME Payment Collector"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

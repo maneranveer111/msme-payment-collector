@@ -1,0 +1,11 @@
+# Legal rules used by the calculation code (checked 16 Dec 2026; secondary sources; items marked VERIFY need a CA or lawyer)
+- Appointed day: the agreed written date, but never more than 45 days after acceptance. No written agreement: 15 days after acceptance. Acceptance day is day 0. Interest starts the next day. Example: accepted 1 Aug 2026 with 45 days: due 15 Sep, interest from 16 Sep. No written agreement and accepted 1 Mar: due 16 Mar, interest from 17 Mar (VERIFY day count).
+- Acceptance = day of delivery, unless the buyer objects in writing within 15 days of delivery; then the day the objection is removed (VERIFY).
+- Interest: compound with monthly rests. For each monthly rest, annual rate = 3 x RBI Bank Rate in force on that rest's start date; monthly rate = annual / 12; interest = balance x monthly rate, rounded half up to 2 decimals; interest is added to the balance at each rest (VERIFY rounding and partial-month convention; make partial_period_method configurable).
+- Rate table (editable data, never hardcoded in logic): Bank Rate 6.25% effective 4 Dec 2026 (VERIFY effective date); 5.75% from 7 Oct 2026; 5.50% from 5 Dec 2025 (VERIFY all against RBI).
+- Golden vector: Rs 1,00,000 at 18.75% annual: month 1 interest 1,562.50; month 2 interest 1,586.91; balance 1,03,149.41.
+- Payment allocation order is configurable. Default: interest first, then principal (VERIFY).
+- Whether interest runs on the GST part is configurable (VERIFY).
+- Eligibility per invoice: eligible if Udyam registration is on or before both the contract/PO date and the supply date; uncertain if registered after contract but before supply; likely not eligible if after supply, if the business is a trader (NIC 45, 46, 47), or medium.
+- A cheque counts and stops interest on its clearing date, not the date written on it.
+- This app prepares documents; the owner files. It is not legal advice.
