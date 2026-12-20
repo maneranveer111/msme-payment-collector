@@ -226,4 +226,10 @@ class InvoiceSummaryResponse(BaseModel):
     open_disputed_amount: Decimal
     undisputed_amount: Decimal
     reminders_paused_for_disputed_amount: bool
+    principal_remaining: Decimal
+    interest_unpaid_total: Decimal
+    balance_due: Decimal
+    total_paid: Decimal
+    verified_paid_total: Decimal
+    unverified_paid_total: Decimal
     interest_schedule: InterestScheduleResponse | None

@@ -26,9 +26,10 @@ def _resolve_test_db_url() -> str:
 
 
 @pytest.fixture(scope="session")
-def throwaway_db() -> Generator[tuple[Engine, str], None, None]:
+def throwaway_db(worker_id: str) -> Generator[tuple[Engine, str], None, None]:
     db_url = _resolve_test_db_url()
-    schema_name = f"test_{secrets.token_hex(4)}"
+    safe_worker = worker_id.replace("-", "_")
+    schema_name = f"test_{safe_worker}_{secrets.token_hex(4)}"
 
     backend_dir = Path(__file__).resolve().parents[1]
     alembic_cfg = Config(str(backend_dir / "alembic.ini"))

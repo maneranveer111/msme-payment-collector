@@ -15,11 +15,14 @@ from app.core.invoice_helpers import (
     compute_financial_year,
     compute_invoice_eligibility,
     derive_invoice_dates_and_status,
+    open_disputed_amount_for_invoice,
     today_ist,
 )
+from app.core.payment_helpers import compute_invoice_ledger_bundle
 from app.core.rates_loader import load_rate_table
 from app.db.session import get_db
 from app.domain.interest import PartialPeriodMethod, compute_interest_schedule
+from app.domain.lifecycle import derive_status
 from app.models.buyer import Buyer
 from app.models.invoice import Invoice
 from app.schemas.invoice import (
@@ -480,16 +483,43 @@ def get_invoice_summary(
     settings = get_settings()
 
     elig, reasons = compute_invoice_eligibility(ctx.business, inv)
-    acc_date, app_day, int_start, status_val, open_disputed = (
-        derive_invoice_dates_and_status(db, inv, effective_as_of)
-    )
+    open_disputed = open_disputed_amount_for_invoice(db, ctx.business.id, inv.id)
     undisputed_amount = max(Decimal("0.00"), inv.total_amount - open_disputed)
     reminders_paused = open_disputed > Decimal("0.00")
 
-    principal = (
-        inv.total_amount if settings.INTEREST_INCLUDES_GST else inv.taxable_value
+    try:
+        bundle = compute_invoice_ledger_bundle(db, inv, as_of=effective_as_of)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    acc_date = bundle.acceptance_date
+    app_day = bundle.appointed_day
+    int_start = bundle.interest_start
+    principal = bundle.principal_base
+    partial_method = PartialPeriodMethod(bundle.partial_period_method)
+
+    if bundle.ledger is not None:
+        principal_remaining = bundle.ledger.principal_remaining
+        interest_unpaid_total = bundle.ledger.interest_unpaid_total
+        balance_due = bundle.ledger.balance_due
+    else:
+        principal_remaining = bundle.principal_base
+        interest_unpaid_total = Decimal("0.00")
+        balance_due = max(Decimal("0.00"), inv.total_amount - bundle.total_paid - bundle.total_adjustments)
+
+    status_val = derive_status(
+        confirmed=inv.confirmed_at is not None,
+        cancelled=inv.cancelled_at is not None,
+        acceptance_date=acc_date,
+        appointed_day=app_day,
+        as_of=effective_as_of,
+        balance_due=balance_due,
+        paid_total=bundle.total_paid,
+        has_open_dispute=open_disputed > Decimal("0.00"),
     )
-    partial_method = PartialPeriodMethod(settings.PARTIAL_PERIOD_METHOD)
 
     schedule_resp: InterestScheduleResponse | None = None
     if int_start is not None and inv.cancelled_at is None:
@@ -504,7 +534,7 @@ def get_invoice_summary(
             )
         except ValueError as exc:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=str(exc),
             ) from exc
 
@@ -543,5 +573,11 @@ def get_invoice_summary(
         open_disputed_amount=open_disputed,
         undisputed_amount=undisputed_amount,
         reminders_paused_for_disputed_amount=reminders_paused,
+        principal_remaining=principal_remaining,
+        interest_unpaid_total=interest_unpaid_total,
+        balance_due=balance_due,
+        total_paid=bundle.total_paid,
+        verified_paid_total=bundle.verified_paid_total,
+        unverified_paid_total=bundle.unverified_paid_total,
         interest_schedule=schedule_resp,
     )

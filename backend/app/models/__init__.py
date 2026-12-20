@@ -8,12 +8,21 @@ from app.models.import_batch import ImportBatch
 from app.models.interest_rate import InterestRate
 from app.models.invoice import Invoice
 from app.models.membership import Membership
+from app.models.payment import (
+    Adjustment,
+    AdjustmentVoid,
+    Payment,
+    PaymentAllocation,
+    PaymentEvent,
+)
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
 
 __all__ = [
     "AcceptanceEvent",
     "AcceptanceToken",
+    "Adjustment",
+    "AdjustmentVoid",
     "AuditLog",
     "Business",
     "Buyer",
@@ -23,6 +32,9 @@ __all__ = [
     "InterestRate",
     "Invoice",
     "Membership",
+    "Payment",
+    "PaymentAllocation",
+    "PaymentEvent",
     "RefreshToken",
     "User",
 ]

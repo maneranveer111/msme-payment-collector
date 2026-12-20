@@ -1,0 +1,332 @@
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from enum import Enum
+
+from dateutil.relativedelta import relativedelta
+
+from app.domain.interest import PartialPeriodMethod
+from app.domain.rates import RateTable
+
+_TWO_PLACES = Decimal("0.01")
+
+
+class LedgerEventKind(str, Enum):
+    PAYMENT = "PAYMENT"
+    PRINCIPAL_ADJUSTMENT = "PRINCIPAL_ADJUSTMENT"
+    INTEREST_WAIVER = "INTEREST_WAIVER"
+
+
+class PaymentOrder(str, Enum):
+    INTEREST_FIRST = "INTEREST_FIRST"  # VERIFY: default payment allocation order
+    PRINCIPAL_FIRST = "PRINCIPAL_FIRST"
+
+
+class OverpaymentError(ValueError):
+    """Raised when a payment, adjustment, or waiver exceeds what the ledger can absorb."""
+
+    def __init__(self, event_date: date, max_allowed: Decimal, message: str | None = None) -> None:
+        self.event_date = event_date
+        self.max_allowed = max_allowed
+        super().__init__(
+            message or f"Event amount on {event_date} exceeds maximum allowed {max_allowed}"
+        )
+
+
+@dataclass(frozen=True)
+class LedgerEvent:
+    event_date: date
+    amount: Decimal
+    kind: LedgerEventKind
+    seq: int = 0
+
+
+@dataclass(frozen=True)
+class LedgerLine:
+    line_date: date
+    kind: str
+    description: str
+    amount: Decimal
+    principal_after: Decimal
+    interest_unpaid_after: Decimal
+    balance_after: Decimal
+
+
+@dataclass(frozen=True)
+class LedgerResult:
+    lines: tuple[LedgerLine, ...]
+    principal_remaining: Decimal
+    non_interest_remaining: Decimal
+    interest_capitalized_unpaid: Decimal
+    interest_accrued_unpaid: Decimal
+    interest_unpaid_total: Decimal
+    total_interest_charged: Decimal
+    total_interest_paid: Decimal
+    total_payments_applied: Decimal
+    balance_due: Decimal
+
+
+_EVENT_SORT_PRIORITY = {
+    # VERIFY: same-date event ordering
+    LedgerEventKind.PRINCIPAL_ADJUSTMENT: 0,
+    LedgerEventKind.INTEREST_WAIVER: 1,
+    LedgerEventKind.PAYMENT: 2,
+}
+
+
+def _q2(value: Decimal) -> Decimal:
+    return value.quantize(_TWO_PLACES, rounding=ROUND_HALF_UP)
+
+
+def _stretch_interest(
+    base: Decimal,
+    annual_rate: Decimal,
+    days: int,
+    period_len: int,
+    is_complete_period: bool,
+    partial_method: PartialPeriodMethod,
+) -> Decimal:
+    if days <= 0 or base <= Decimal("0"):
+        return Decimal("0.00")
+    if is_complete_period:
+        return _q2(
+            base * annual_rate / Decimal("100") / Decimal("12") * Decimal(days) / Decimal(period_len)
+        )
+    if partial_method == PartialPeriodMethod.NONE:
+        return Decimal("0.00")
+    if partial_method == PartialPeriodMethod.PRO_RATA_365:
+        return _q2(
+            base * annual_rate / Decimal("100") * Decimal(days) / Decimal("365")
+        )
+    if partial_method == PartialPeriodMethod.PRO_RATA_ACTUAL_PERIOD:
+        return _q2(
+            base * annual_rate / Decimal("100") / Decimal("12") * Decimal(days) / Decimal(period_len)
+        )
+    raise ValueError(f"Unsupported partial_method: {partial_method}")
+
+
+def compute_ledger(
+    principal: Decimal,
+    non_interest_amount: Decimal,
+    interest_start: date,
+    as_of: date,
+    rate_table: RateTable,
+    events: Sequence[LedgerEvent],
+    partial_method: PartialPeriodMethod = PartialPeriodMethod.PRO_RATA_365,
+    payment_order: PaymentOrder = PaymentOrder.INTEREST_FIRST,
+) -> LedgerResult:
+    """Compute chronological invoice ledger with monthly-rest compound interest.
+
+    # VERIFY: Events dated before interest_start are clamped to interest_start.
+    # At each event date inside a period, accrued stretch up to event_date - 1 is
+    # crystallized into Ia (non-compounding current-period interest), then the event
+    # is applied. At period end, remaining Ia is capitalized into Ic.
+    """
+    p = _q2(principal)
+    n = _q2(non_interest_amount)
+    if p < Decimal("0") or n < Decimal("0"):
+        raise ValueError("principal and non_interest_amount must be non-negative")
+
+    ic = Decimal("0.00")
+    ia = Decimal("0.00")
+    total_interest_charged = Decimal("0.00")
+    total_interest_paid = Decimal("0.00")
+    total_payments_applied = Decimal("0.00")
+    lines: list[LedgerLine] = []
+
+    def _append_line(line_date: date, kind: str, description: str, amount: Decimal) -> None:
+        int_unpaid = ic + ia
+        bal = p + n + int_unpaid
+        lines.append(
+            LedgerLine(
+                line_date=line_date,
+                kind=kind,
+                description=description,
+                amount=_q2(amount),
+                principal_after=p,
+                interest_unpaid_after=int_unpaid,
+                balance_after=bal,
+            )
+        )
+
+    def _apply_event(ev: LedgerEvent) -> None:
+        nonlocal p, n, ic, ia, total_interest_paid, total_payments_applied
+        amt = _q2(ev.amount)
+        if amt <= Decimal("0"):
+            raise ValueError("Event amount must be positive")
+
+        if ev.kind == LedgerEventKind.PRINCIPAL_ADJUSTMENT:
+            max_allowed = p + n
+            if amt > max_allowed:
+                raise OverpaymentError(ev.event_date, max_allowed)
+            take_p = min(amt, p)
+            p -= take_p
+            rem = amt - take_p
+            if rem > Decimal("0"):
+                n -= rem
+            _append_line(ev.event_date, ev.kind.value, "Principal adjustment", amt)
+        elif ev.kind == LedgerEventKind.INTEREST_WAIVER:
+            max_allowed = ic + ia
+            if amt > max_allowed:
+                raise OverpaymentError(ev.event_date, max_allowed)
+            take_ic = min(amt, ic)
+            ic -= take_ic
+            rem = amt - take_ic
+            if rem > Decimal("0"):
+                ia -= rem
+            _append_line(ev.event_date, ev.kind.value, "Interest waiver", amt)
+        elif ev.kind == LedgerEventKind.PAYMENT:
+            max_allowed = p + n + ic + ia
+            if amt > max_allowed:
+                raise OverpaymentError(ev.event_date, max_allowed)
+            rem = amt
+            if payment_order == PaymentOrder.INTEREST_FIRST:
+                pay_ic = min(rem, ic)
+                ic -= pay_ic
+                rem -= pay_ic
+                pay_ia = min(rem, ia)
+                ia -= pay_ia
+                rem -= pay_ia
+                pay_p = min(rem, p)
+                p -= pay_p
+                rem -= pay_p
+                if rem > Decimal("0"):
+                    n -= rem
+                total_interest_paid += pay_ic + pay_ia
+            elif payment_order == PaymentOrder.PRINCIPAL_FIRST:
+                pay_p = min(rem, p)
+                p -= pay_p
+                rem -= pay_p
+                pay_n = min(rem, n)
+                n -= pay_n
+                rem -= pay_n
+                pay_ic = min(rem, ic)
+                ic -= pay_ic
+                rem -= pay_ic
+                pay_ia = min(rem, ia)
+                ia -= pay_ia
+                rem -= pay_ia
+                total_interest_paid += pay_ic + pay_ia
+            else:
+                raise ValueError(f"Unsupported payment_order: {payment_order}")
+            total_payments_applied += amt
+            _append_line(ev.event_date, ev.kind.value, "Payment applied", amt)
+        else:
+            raise ValueError(f"Unsupported event kind: {ev.kind}")
+
+    # Filter out events after as_of, clamp events before interest_start
+    if as_of < interest_start:
+        # Still reject invalid events? Ignore events after as_of; clamp only applies when as_of >= interest_start.
+        return LedgerResult(
+            lines=(),
+            principal_remaining=p,
+            non_interest_remaining=n,
+            interest_capitalized_unpaid=ic,
+            interest_accrued_unpaid=ia,
+            interest_unpaid_total=ic + ia,
+            total_interest_charged=total_interest_charged,
+            total_interest_paid=total_interest_paid,
+            total_payments_applied=total_payments_applied,
+            balance_due=p + n + ic + ia,
+        )
+
+    normalized_events: list[LedgerEvent] = []
+    for ev in events:
+        if ev.event_date > as_of:
+            continue
+        clamped_date = interest_start if ev.event_date < interest_start else ev.event_date
+        normalized_events.append(
+            LedgerEvent(
+                event_date=clamped_date,
+                amount=ev.amount,
+                kind=ev.kind,
+                seq=ev.seq,
+            )
+        )
+    normalized_events.sort(
+        key=lambda e: (e.event_date, _EVENT_SORT_PRIORITY[e.kind], e.seq)
+    )
+
+    ev_idx = 0
+    num_events = len(normalized_events)
+    k = 0
+
+    while True:
+        period_start = interest_start + relativedelta(months=k)
+        if period_start > as_of:
+            break
+
+        next_start = interest_start + relativedelta(months=k + 1)
+        period_end = next_start - timedelta(days=1)
+        period_len = (period_end - period_start).days + 1
+        is_complete = as_of >= period_end
+        effective_end = period_end if is_complete else as_of
+        annual_rate = rate_table.annual_rate_on(period_start)
+
+        cursor = period_start
+        while ev_idx < num_events and normalized_events[ev_idx].event_date <= effective_end:
+            ev = normalized_events[ev_idx]
+            if ev.event_date > cursor:
+                days = (ev.event_date - cursor).days
+                stretch_int = _stretch_interest(
+                    base=p + ic,
+                    annual_rate=annual_rate,
+                    days=days,
+                    period_len=period_len,
+                    is_complete_period=is_complete,
+                    partial_method=partial_method,
+                )
+                if stretch_int > Decimal("0"):
+                    ia += stretch_int
+                    total_interest_charged += stretch_int
+                    _append_line(
+                        ev.event_date - timedelta(days=1),
+                        "INTEREST",
+                        f"Interest accrued ({cursor} to {ev.event_date - timedelta(days=1)})",
+                        stretch_int,
+                    )
+                cursor = ev.event_date
+            _apply_event(ev)
+            ev_idx += 1
+
+        if cursor <= effective_end:
+            days = (effective_end - cursor).days + 1
+            stretch_int = _stretch_interest(
+                base=p + ic,
+                annual_rate=annual_rate,
+                days=days,
+                period_len=period_len,
+                is_complete_period=is_complete,
+                partial_method=partial_method,
+            )
+            if stretch_int > Decimal("0"):
+                ia += stretch_int
+                total_interest_charged += stretch_int
+                _append_line(
+                    effective_end,
+                    "INTEREST",
+                    f"Interest accrued ({cursor} to {effective_end})",
+                    stretch_int,
+                )
+
+        if is_complete:
+            ic += ia
+            ia = Decimal("0.00")
+            k += 1
+        else:
+            break
+
+    int_unpaid_total = ic + ia
+    return LedgerResult(
+        lines=tuple(lines),
+        principal_remaining=p,
+        non_interest_remaining=n,
+        interest_capitalized_unpaid=ic,
+        interest_accrued_unpaid=ia,
+        interest_unpaid_total=int_unpaid_total,
+        total_interest_charged=total_interest_charged,
+        total_interest_paid=total_interest_paid,
+        total_payments_applied=total_payments_applied,
+        balance_due=p + n + int_unpaid_total,
+    )

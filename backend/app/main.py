@@ -13,6 +13,7 @@ from app.api.routes.disputes import router as disputes_router
 from app.api.routes.documents import router as documents_router
 from app.api.routes.invoice_import import router as invoice_import_router
 from app.api.routes.invoices import router as invoices_router
+from app.api.routes.payments import router as payments_router
 from app.api.routes.rates import router as rates_router
 from app.core.config import get_settings
 from app.core.storage import validate_storage_config
@@ -46,6 +47,7 @@ app.include_router(invoices_router)
 app.include_router(acceptance_router)
 app.include_router(documents_router)
 app.include_router(disputes_router)
+app.include_router(payments_router)
 
 
 @app.get("/health")

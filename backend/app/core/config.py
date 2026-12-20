@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     S3_REGION: str = "auto"
     MAX_UPLOAD_MB: int = 5
     MAX_BUSINESS_STORAGE_MB: int = 200
+    CASH_WARN_LIMIT: int = 200000  # VERIFY: legal cash receipt limit with CA
+    PAYMENT_ORDER: str = "INTEREST_FIRST"  # VERIFY: default payment allocation order
 
     @property
     def sqlalchemy_database_url(self) -> str:

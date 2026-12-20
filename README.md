@@ -101,13 +101,25 @@ Check endpoints:
 | `POST` | `/businesses/{business_id}/invoices/{invoice_id}/disputes/{dispute_id}/resolve` | `owner`, `accountant` |
 | `GET` | `/businesses/{business_id}/invoices/import-template` | `owner`, `staff`, `accountant` |
 | `POST` | `/businesses/{business_id}/invoices/import` | `owner`, `staff`, `accountant` (`dry_run=true|false`) |
+| `POST` | `/businesses/{business_id}/payments` | `owner`, `staff`, `accountant` |
+| `GET` | `/businesses/{business_id}/payments` | `owner`, `staff`, `accountant` |
+| `GET` | `/businesses/{business_id}/payments/{payment_id}` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/payments/{payment_id}/events` | `deposited`/`cleared`/`bounced`: all; `verified`/`reversed`: `owner`, `accountant` |
+| `POST` | `/businesses/{business_id}/payments/{payment_id}/allocations` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/payments/{payment_id}/allocations/release` | `owner`, `accountant` |
+| `POST` | `/businesses/{business_id}/payments/{payment_id}/auto-allocate` | `owner`, `accountant` |
+| `GET` | `/businesses/{business_id}/payments/{payment_id}/receipt` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/adjustments` | `owner`, `accountant` |
+| `GET` | `/businesses/{business_id}/invoices/{invoice_id}/adjustments` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/adjustments/{adj_id}/void` | `owner` |
+| `GET` | `/businesses/{business_id}/invoices/{invoice_id}/ledger` | `owner`, `staff`, `accountant` |
 
 ### 4. Run tests
 
 From `backend/`:
 
 ```bash
-pytest
+pytest -n 4
 ```
 
 To also run the `audit_log` immutability trigger test against a separate Neon test branch:
