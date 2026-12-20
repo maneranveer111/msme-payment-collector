@@ -1,8 +1,18 @@
 import re
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+BuyerType = Literal[
+    "company",
+    "llp",
+    "partnership",
+    "proprietorship",
+    "other",
+    "unknown",
+]
 
 _GSTIN_RE = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$")
 _PHONE_RE = re.compile(r"^\+?[0-9]{8,15}$")
@@ -39,6 +49,7 @@ class BuyerCreate(BaseModel):
     purchasing_email: EmailStr | None = None
     purchasing_phone: str | None = None
     relationship_sensitive: bool = False
+    buyer_type: BuyerType = "unknown"
     notes: str | None = None
 
     @field_validator("name")
@@ -69,6 +80,7 @@ class BuyerUpdate(BaseModel):
     purchasing_email: EmailStr | None = None
     purchasing_phone: str | None = None
     relationship_sensitive: bool | None = None
+    buyer_type: BuyerType | None = None
     notes: str | None = None
 
     @field_validator("name")
@@ -105,6 +117,9 @@ class BuyerResponse(BaseModel):
     purchasing_email: str | None
     purchasing_phone: str | None
     relationship_sensitive: bool
+    buyer_type: str = "unknown"
+    reminders_opted_out: bool = False
+    opted_out_at: datetime | None = None
     notes: str | None
     created_at: datetime
     updated_at: datetime
@@ -116,3 +131,15 @@ class BuyerListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class BuyerOptInRequest(BaseModel):
+    note: str = Field(min_length=1, max_length=500)
+
+    @field_validator("note")
+    @classmethod
+    def strip_note(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("note must not be empty")
+        return cleaned

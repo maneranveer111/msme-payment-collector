@@ -18,6 +18,7 @@ from app.models.business import Business
 from app.models.buyer import Buyer
 from app.models.dispute import Dispute
 from app.models.invoice import Invoice
+from app.models.reminder import Notification
 from app.schemas.acceptance import (
     AcceptanceEventCreate,
     AcceptanceEventResponse,
@@ -409,6 +410,17 @@ def public_confirm_acceptance(
     db.add(event)
     db.flush()
 
+    db.add(
+        Notification(
+            business_id=tok.business_id,
+            user_id=None,
+            kind="acceptance_confirmed",
+            title="Buyer confirmed acceptance",
+            body=f"{payload.buyer_name} confirmed invoice acceptance via link.",
+            link=f"/invoices/{tok.invoice_id}",
+        )
+    )
+
     write_audit(
         db,
         business_id=tok.business_id,
@@ -462,6 +474,17 @@ def public_object_acceptance(
         )
     ).scalar_one()
     _handle_objection_dispute_automation(db, inv, event, None)
+
+    db.add(
+        Notification(
+            business_id=tok.business_id,
+            user_id=None,
+            kind="objection_raised",
+            title="Buyer raised an objection",
+            body=f"{payload.buyer_name} raised an objection via acceptance link.",
+            link=f"/invoices/{tok.invoice_id}",
+        )
+    )
 
     write_audit(
         db,

@@ -127,10 +127,36 @@ Check endpoints:
 | `POST` | `/businesses/{business_id}/statement-rows/{row_id}/unignore` | `owner`, `accountant` |
 | `DELETE` | `/businesses/{business_id}/statements/{upload_id}/file` | `owner`, `accountant` (purges stored bytes) |
 | `POST` | `/businesses/{business_id}/statements/{upload_id}/redact-unmatched` | `owner` (redacts unmatched narrations) |
+| `GET` | `/reminders/template-review` | Public |
+| `GET` | `/businesses/{business_id}/reminders` | `owner`, `staff`, `accountant` |
+| `GET` | `/businesses/{business_id}/reminders/{reminder_id}` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/reminders/preview` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/reminders` | `owner`, `staff`, `accountant` (manual draft) |
+| `PATCH` | `/businesses/{business_id}/reminders/{reminder_id}` | `owner`, `staff`, `accountant` (draft only) |
+| `POST` | `/businesses/{business_id}/reminders/{reminder_id}/approve` | `owner`, `accountant` |
+| `POST` | `/businesses/{business_id}/reminders/{reminder_id}/regenerate` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/reminders/{reminder_id}/cancel` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/reminders/{reminder_id}/mark-sent` | `owner`, `accountant` (whatsapp approved only) |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/promises` | `owner`, `staff`, `accountant` |
+| `GET` | `/businesses/{business_id}/invoices/{invoice_id}/promises` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/promises/{promise_id}/cancel` | `owner`, `accountant` |
+| `GET` | `/notifications` | Authenticated user |
+| `POST` | `/notifications/{notification_id}/read` | Authenticated user |
+| `POST` | `/notifications/read-all` | Authenticated user |
+| `POST` | `/businesses/{business_id}/buyers/{buyer_id}/reminders-opt-in` | `owner`, `accountant` |
+| `GET` | `/public/unsubscribe/{token}` | Public (token-gated, IP rate-limited) |
+| `POST` | `/public/unsubscribe/{token}` | Public (token-gated, IP rate-limited) |
+| `POST` | `/internal/tick` | `X-Tick-Secret` header |
 
-**Statement reconciliation notes:**
+**Statement & reminder notes:**
 - To undo a mistaken statement match, record a `reversed` payment event via `POST /businesses/{business_id}/payments/{payment_id}/events` (after releasing any active allocations).
 - To remove unrelated personal transactions from an uploaded statement, the owner can call `POST /businesses/{business_id}/statements/{upload_id}/redact-unmatched` (replaces unmatched narrations with `[removed]`).
+- Opting out via `/public/unsubscribe/{token}` stops automated reminders only; the supplier's legal rights under the MSMED Act are unaffected.
+
+### Background Jobs on Free Hosting
+Free-tier web services sleep or restart at any time, so background work uses a Postgres `jobs` table (`SELECT ... FOR UPDATE SKIP LOCKED`) instead of Celery/Redis:
+- In production (`APP_ENV=production`), an in-process `asyncio` task runs every 5 minutes when `SCHEDULER_ENABLED` is true.
+- An external pinger (such as cron-job.org) can call `POST /internal/tick` with header `X-Tick-Secret: <TICK_SECRET>` every 10 minutes to wake the service, schedule daily reminder generation/promise-watch/housekeeping, and process due jobs within a 20-second budget.
 
 ### 4. Run tests
 

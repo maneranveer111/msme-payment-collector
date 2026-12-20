@@ -50,6 +50,17 @@ class Settings(BaseSettings):
     PAYMENT_ORDER: str = "INTEREST_FIRST"  # VERIFY: default payment allocation order
     STATEMENT_MAX_MB: int = 2
     STATEMENT_MAX_ROWS: int = 5000
+    EMAIL_PROVIDER: str = "console"
+    RESEND_API_KEY: str = ""
+    EMAIL_FROM: str = "reminders@msme-collector.example.com"
+    EMAIL_DAILY_CAP: int = 90
+    SCHEDULER_ENABLED: bool | None = None
+
+    @property
+    def is_scheduler_enabled(self) -> bool:
+        if self.SCHEDULER_ENABLED is not None:
+            return self.SCHEDULER_ENABLED
+        return self.APP_ENV.strip().lower() == "production"
 
     @property
     def sqlalchemy_database_url(self) -> str:

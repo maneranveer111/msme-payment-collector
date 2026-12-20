@@ -212,6 +212,13 @@ class InterestScheduleResponse(BaseModel):
     closing_balance: Decimal
 
 
+class OpenPromiseSummary(BaseModel):
+    id: uuid.UUID
+    promised_on: date
+    promised_amount: Decimal | None
+    status: str
+
+
 class InvoiceSummaryResponse(BaseModel):
     invoice: InvoiceResponse
     as_of: date
@@ -226,6 +233,8 @@ class InvoiceSummaryResponse(BaseModel):
     open_disputed_amount: Decimal
     undisputed_amount: Decimal
     reminders_paused_for_disputed_amount: bool
+    open_promise: OpenPromiseSummary | None = None
+    reminders_paused_reasons: list[str] = Field(default_factory=list)
     principal_remaining: Decimal
     interest_unpaid_total: Decimal
     balance_due: Decimal

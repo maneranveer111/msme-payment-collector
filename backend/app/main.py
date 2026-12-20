@@ -1,3 +1,5 @@
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, status
@@ -11,22 +13,56 @@ from app.api.routes.businesses import router as businesses_router
 from app.api.routes.buyers import router as buyers_router
 from app.api.routes.disputes import router as disputes_router
 from app.api.routes.documents import router as documents_router
+from app.api.routes.internal import router as internal_router
+from app.api.routes.internal import run_tick_with_session
 from app.api.routes.invoice_import import router as invoice_import_router
 from app.api.routes.invoices import router as invoices_router
+from app.api.routes.notifications import router as notifications_router
 from app.api.routes.payments import router as payments_router
+from app.api.routes.promises import router as promises_router
 from app.api.routes.rates import router as rates_router
+from app.api.routes.reminders import router as reminders_router
 from app.api.routes.statements import router as statements_router
+from app.api.routes.unsubscribe import router as unsubscribe_router
 from app.core.config import get_settings
+from app.core.email import validate_email_config
 from app.core.storage import validate_storage_config
 from app.db.session import get_session_factory
+from app.jobs.handlers import register_all_handlers
+
+logger = logging.getLogger("msme.scheduler")
 
 settings = get_settings()
+
+
+async def _scheduler_loop() -> None:
+    while True:
+        await asyncio.sleep(300)
+        try:
+            session_factory = get_session_factory()
+            with session_factory() as db:
+                run_tick_with_session(db)
+        except Exception:
+            logger.exception("In-process scheduler tick failed")
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     validate_storage_config()
-    yield
+    validate_email_config()
+    register_all_handlers()
+    task: asyncio.Task | None = None
+    if get_settings().is_scheduler_enabled:
+        task = asyncio.create_task(_scheduler_loop())
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(title="MSME Payment Collector", version="0.1.0", lifespan=lifespan)
@@ -50,6 +86,11 @@ app.include_router(documents_router)
 app.include_router(disputes_router)
 app.include_router(payments_router)
 app.include_router(statements_router)
+app.include_router(reminders_router)
+app.include_router(promises_router)
+app.include_router(notifications_router)
+app.include_router(internal_router)
+app.include_router(unsubscribe_router)
 
 
 @app.get("/health")

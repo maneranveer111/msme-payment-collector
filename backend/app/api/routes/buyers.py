@@ -10,7 +10,13 @@ from app.api.deps import BusinessContext, get_business_context, require_role
 from app.core.audit import write_audit
 from app.db.session import get_db
 from app.models.buyer import Buyer
-from app.schemas.buyer import BuyerCreate, BuyerListResponse, BuyerResponse, BuyerUpdate
+from app.schemas.buyer import (
+    BuyerCreate,
+    BuyerListResponse,
+    BuyerOptInRequest,
+    BuyerResponse,
+    BuyerUpdate,
+)
 
 router = APIRouter(prefix="/businesses/{business_id}/buyers", tags=["buyers"])
 
@@ -49,6 +55,7 @@ def create_buyer(
         purchasing_email=str(payload.purchasing_email) if payload.purchasing_email else None,
         purchasing_phone=payload.purchasing_phone,
         relationship_sensitive=payload.relationship_sensitive,
+        buyer_type=payload.buyer_type,
         notes=payload.notes,
     )
     db.add(buyer)
@@ -235,3 +242,40 @@ def archive_buyer(
         )
         db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{buyer_id}/reminders-opt-in", response_model=BuyerResponse)
+def opt_in_buyer_reminders(
+    buyer_id: uuid.UUID,
+    payload: BuyerOptInRequest,
+    ctx: BusinessContext = Depends(require_role("owner", "accountant")),
+    db: Session = Depends(get_db),
+) -> Buyer:
+    """Re-enable reminders for an opted-out buyer with an explicit note (# VERIFY)."""
+    buyer = db.execute(
+        select(Buyer).where(
+            Buyer.id == buyer_id,
+            Buyer.business_id == ctx.business.id,
+        )
+    ).scalar_one_or_none()
+    if buyer is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Buyer not found",
+        )
+
+    buyer.reminders_opted_out = False
+    buyer.opted_out_at = None
+    buyer.updated_at = datetime.now(timezone.utc)
+    write_audit(
+        db,
+        business_id=ctx.business.id,
+        actor_user_id=ctx.user.id,
+        action="buyer.reminders_opted_in",
+        entity_type="buyer",
+        entity_id=buyer.id,
+        payload={"note": payload.note[:200]},
+    )
+    db.commit()
+    db.refresh(buyer)
+    return buyer

@@ -34,6 +34,9 @@ def _to_business_response(business: Business, role: str) -> BusinessResponse:
         udyam_date=business.udyam_date,
         enterprise_class=business.enterprise_class,
         activity=business.activity,
+        contact_email=business.contact_email,
+        contact_phone=business.contact_phone,
+        reminder_language=business.reminder_language,
         created_at=business.created_at,
         role=role,
     )
@@ -112,6 +115,8 @@ def update_business(
     db: Session = Depends(get_db),
 ) -> BusinessResponse:
     updates = payload.model_dump(exclude_unset=True)
+    if "contact_email" in updates and updates["contact_email"] is not None:
+        updates["contact_email"] = str(updates["contact_email"]).strip().lower()
     business = db.execute(
         select(Business).where(Business.id == ctx.business.id)
     ).scalar_one()
@@ -120,11 +125,17 @@ def update_business(
         setattr(business, field, value)
 
     if updates:
+        contact_fields = {"contact_email", "contact_phone", "reminder_language"}
+        action = (
+            "business.contact_updated"
+            if any(k in contact_fields for k in updates)
+            else "business.updated"
+        )
         write_audit(
             db,
             business_id=business.id,
             actor_user_id=ctx.user.id,
-            action="business.updated",
+            action=action,
             entity_type="business",
             entity_id=business.id,
             payload={"updated_fields": sorted(updates.keys())},

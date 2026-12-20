@@ -23,8 +23,11 @@ from app.core.rates_loader import load_rate_table
 from app.db.session import get_db
 from app.domain.interest import PartialPeriodMethod, compute_interest_schedule
 from app.domain.lifecycle import derive_status
+from app.domain.reminders import PromiseStatus, promise_status
+from app.jobs.handlers import _paid_after_promise, _pending_realisation_for_invoice
 from app.models.buyer import Buyer
 from app.models.invoice import Invoice
+from app.models.reminder import Promise
 from app.schemas.invoice import (
     EligibilitySummary,
     InterestRowResponse,
@@ -35,6 +38,7 @@ from app.schemas.invoice import (
     InvoiceResponse,
     InvoiceSummaryResponse,
     InvoiceUpdate,
+    OpenPromiseSummary,
 )
 
 router = APIRouter(prefix="/businesses/{business_id}/invoices", tags=["invoices"])
@@ -559,6 +563,46 @@ def get_invoice_summary(
     inv_resp = InvoiceResponse.model_validate(inv)
     inv_resp.status = status_val.value
 
+    open_promise_summary: OpenPromiseSummary | None = None
+    paused_reasons: list[str] = []
+    if open_disputed > Decimal("0.00"):
+        paused_reasons.append("dispute")
+
+    active_promises = (
+        db.execute(
+            select(Promise)
+            .where(
+                Promise.business_id == ctx.business.id,
+                Promise.invoice_id == inv.id,
+                Promise.cancelled_at.is_(None),
+            )
+            .order_by(Promise.promised_on.desc())
+        )
+        .scalars()
+        .all()
+    )
+    for pr in active_promises:
+        paid_after = _paid_after_promise(db, ctx.business.id, inv.id, pr.created_at)
+        p_stat = promise_status(
+            promised_on=pr.promised_on,
+            balance_at_promise=pr.balance_at_promise,
+            promised_amount=pr.promised_amount,
+            paid_after_promise=paid_after,
+            as_of=effective_as_of,
+        )
+        if p_stat == PromiseStatus.OPEN:
+            open_promise_summary = OpenPromiseSummary(
+                id=pr.id,
+                promised_on=pr.promised_on,
+                promised_amount=pr.promised_amount,
+                status=p_stat.value,
+            )
+            paused_reasons.append("promise")
+            break
+
+    if _pending_realisation_for_invoice(db, ctx.business.id, inv.id) > Decimal("0.00"):
+        paused_reasons.append("pending_cheque")
+
     return InvoiceSummaryResponse(
         invoice=inv_resp,
         as_of=effective_as_of,
@@ -573,6 +617,8 @@ def get_invoice_summary(
         open_disputed_amount=open_disputed,
         undisputed_amount=undisputed_amount,
         reminders_paused_for_disputed_amount=reminders_paused,
+        open_promise=open_promise_summary,
+        reminders_paused_reasons=paused_reasons,
         principal_remaining=principal_remaining,
         interest_unpaid_total=interest_unpaid_total,
         balance_due=balance_due,

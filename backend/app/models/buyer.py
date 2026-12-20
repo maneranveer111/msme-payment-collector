@@ -45,6 +45,15 @@ class Buyer(Base):
         Boolean, server_default=text("false"), nullable=False
     )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    buyer_type: Mapped[str] = mapped_column(
+        Text, server_default="unknown", nullable=False
+    )
+    reminders_opted_out: Mapped[bool] = mapped_column(
+        Boolean, server_default=text("false"), nullable=False
+    )
+    opted_out_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
