@@ -10,6 +10,8 @@ class InvoiceStatus(str, Enum):
     OVERDUE = "OVERDUE"
     PART_PAID = "PART_PAID"
     DISPUTED = "DISPUTED"
+    CLAIM_FILED = "CLAIM_FILED"
+    WRITTEN_OFF = "WRITTEN_OFF"
     SETTLED = "SETTLED"
     CANCELLED = "CANCELLED"
 
@@ -23,6 +25,8 @@ def derive_status(
     balance_due: Decimal,
     paid_total: Decimal,
     has_open_dispute: bool,
+    written_off: bool = False,
+    claim_filed: bool = False,
 ) -> InvoiceStatus:
     """Derive the current lifecycle status of an invoice from stored facts."""
     if cancelled:
@@ -31,6 +35,10 @@ def derive_status(
         return InvoiceStatus.DRAFT
     if balance_due <= Decimal("0"):
         return InvoiceStatus.SETTLED
+    if written_off:
+        return InvoiceStatus.WRITTEN_OFF
+    if claim_filed:
+        return InvoiceStatus.CLAIM_FILED
     if has_open_dispute:
         return InvoiceStatus.DISPUTED
     if acceptance_date is None or appointed_day is None:

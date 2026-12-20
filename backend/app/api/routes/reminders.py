@@ -24,6 +24,7 @@ from app.domain.templates import (
 )
 from app.jobs.handlers import _pending_realisation_for_invoice
 from app.jobs.runner import enqueue
+from app.jobs.scheduler import in_process_scheduler
 from app.models.buyer import Buyer
 from app.models.document import Document
 from app.models.invoice import Invoice
@@ -462,6 +463,8 @@ def approve_reminder(
     )
     db.commit()
     db.refresh(rem)
+    if rem.channel == "email":
+        in_process_scheduler.notify_job_enqueued(delay_seconds=2.0)
     return _to_reminder_response(rem)
 
 

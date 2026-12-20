@@ -54,7 +54,11 @@ class Settings(BaseSettings):
     RESEND_API_KEY: str = ""
     EMAIL_FROM: str = "reminders@msme-collector.example.com"
     EMAIL_DAILY_CAP: int = 90
+    DAILY_RUN_HOUR_IST: int = 9
     SCHEDULER_ENABLED: bool | None = None
+    LIMITATION_YEARS: int = 3
+    CLAIM_PACK_MAX_MB: int = 25
+    CLAIM_INCLUDE_EVIDENCE_FILES: bool = True
 
     @property
     def is_scheduler_enabled(self) -> bool:

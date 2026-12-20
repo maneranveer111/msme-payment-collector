@@ -8,9 +8,12 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.routes.acceptance import router as acceptance_router
+from app.api.routes.acknowledgements import router as acknowledgements_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.businesses import router as businesses_router
 from app.api.routes.buyers import router as buyers_router
+from app.api.routes.claims import router as claims_router
+from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes.disputes import router as disputes_router
 from app.api.routes.documents import router as documents_router
 from app.api.routes.internal import router as internal_router
@@ -29,6 +32,7 @@ from app.core.email import validate_email_config
 from app.core.storage import validate_storage_config
 from app.db.session import get_session_factory
 from app.jobs.handlers import register_all_handlers
+from app.jobs.scheduler import in_process_scheduler
 
 logger = logging.getLogger("msme.scheduler")
 
@@ -36,14 +40,7 @@ settings = get_settings()
 
 
 async def _scheduler_loop() -> None:
-    while True:
-        await asyncio.sleep(300)
-        try:
-            session_factory = get_session_factory()
-            with session_factory() as db:
-                run_tick_with_session(db)
-        except Exception:
-            logger.exception("In-process scheduler tick failed")
+    await in_process_scheduler.run_loop(get_session_factory())
 
 
 @asynccontextmanager
@@ -89,6 +86,9 @@ app.include_router(statements_router)
 app.include_router(reminders_router)
 app.include_router(promises_router)
 app.include_router(notifications_router)
+app.include_router(acknowledgements_router)
+app.include_router(claims_router)
+app.include_router(dashboard_router)
 app.include_router(internal_router)
 app.include_router(unsubscribe_router)
 

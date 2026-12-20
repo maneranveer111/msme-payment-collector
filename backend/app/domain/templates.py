@@ -1,4 +1,5 @@
 import html
+import re
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
@@ -24,6 +25,52 @@ TEMPLATE_REVIEW: dict[str, bool] = {
     "hi": False,
     "gu": False,
 }
+
+_FORBIDDEN_EN_STEMS = (
+    "arrest",
+    "police",
+    "jail",
+    "criminal",
+    "blacklist",
+    "defam",
+    "shame",
+    "asham",
+    "harass",
+    "threat",
+)
+_FORBIDDEN_EN_WHOLE = ("fir",)
+_FORBIDDEN_INDIC = (
+    # Hindi equivalents
+    "गिरफ्तार",
+    "पुलिस",
+    "जेल",
+    "आपराधिक",
+    "बदनाम",
+    "धमकी",
+    # Gujarati equivalents
+    "ધરપકડ",
+    "પોલીસ",
+    "જેલ",
+    "ગુનાહિત",
+    "બદનામ",
+    "ધમકી",
+)
+
+
+def find_forbidden_words(text: str) -> list[str]:
+    """Return any forbidden words/stems detected in text (used by tests and safety checks)."""
+    lowered = text.lower()
+    hits: list[str] = []
+    for stem in _FORBIDDEN_EN_STEMS:
+        if re.search(rf"\b{re.escape(stem)}", lowered):
+            hits.append(stem)
+    for word in _FORBIDDEN_EN_WHOLE:
+        if re.search(rf"\b{re.escape(word)}\b", lowered):
+            hits.append(word)
+    for word in _FORBIDDEN_INDIC:
+        if word in lowered:
+            hits.append(word)
+    return hits
 
 
 @dataclass(frozen=True)
@@ -110,13 +157,14 @@ def _render_en(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
 
     if tone == Tone.POLITE:
         subject = f"Payment reminder: Invoice {p.invoice_number} (Rs {amt})"
+        ignore_line = "If you have already made this payment, please ignore this message and share the payment reference."
         if channel == Channel.WHATSAPP:
             text = (
                 f"Hello {p.buyer_name},\n"
                 f"Gentle reminder from {p.business_name} for Invoice {p.invoice_number} "
                 f"(dated {inv_dt_str}, due {due_str}) for Rs {amt}."
                 f"{dispute_note}\n"
-                f"Please confirm a payment date. Contact: {contact}."
+                f"Please confirm a payment date. {ignore_line} Contact: {contact}."
             )
         else:
             text = (
@@ -124,13 +172,15 @@ def _render_en(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
                 f"This is a friendly reminder regarding Invoice {p.invoice_number} dated {inv_dt_str} "
                 f"(due date: {due_str}) from {p.business_name}, with an amount due of Rs {amt}."
                 f"{dispute_note}\n\n"
-                "We would appreciate it if you could confirm the expected payment date or share payment details.\n\n"
+                "We would appreciate it if you could confirm the expected payment date or share payment details. "
+                f"{ignore_line}\n\n"
                 f"Regards,\n{contact}\n{p.business_name}"
             )
         return subject, text
 
     if tone == Tone.FIRM:
         subject = f"Overdue payment notice: Invoice {p.invoice_number} (Rs {amt})"
+        ignore_line = "If you have already made this payment, please ignore this message and share the payment reference."
         # VERIFY (CA/lawyer): Section 15 and Section 16 MSMED Act, 2006 wording
         legal_s15_s16 = (
             "Under Section 15 of the MSMED Act, 2006, payment is required within the agreed period "
@@ -144,7 +194,7 @@ def _render_en(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
                 f"Invoice {p.invoice_number} from {p.business_name} (due {due_str}) is overdue by {p.days_overdue} days. "
                 f"Amount due: Rs {amt}. {legal_s15_s16}"
                 f"{dispute_note}\n"
-                f"Please arrange payment urgently. Contact: {contact}."
+                f"Please arrange payment urgently. {ignore_line} Contact: {contact}."
             )
         else:
             text = (
@@ -153,13 +203,14 @@ def _render_en(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
                 f"is overdue by {p.days_overdue} days. The amount due is Rs {amt}.\n\n"
                 f"{legal_s15_s16}"
                 f"{dispute_note}\n\n"
-                f"Please arrange remittance at the earliest and share the payment reference.\n\n"
+                f"Please arrange remittance at the earliest and share the payment reference. {ignore_line}\n\n"
                 f"Regards,\n{contact}\n{p.business_name}"
             )
         return subject, text
 
     # FORMAL
     subject = f"Formal payment reminder: Invoice {p.invoice_number} (Rs {amt})"
+    ignore_line = "If you have already made this payment, please ignore this message and share the payment reference."
     # VERIFY (CA/lawyer): Section 15/16/18 Facilitation Council, Income-tax Act 2025 s.37(2)(g), Form MSME-1
     legal_formal = (
         "Under Section 15 of the MSMED Act, 2006, payment is required within the agreed period "
@@ -183,17 +234,17 @@ def _render_en(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
             f"If unpaid by {deadline_str}, we may approach the MSME Facilitation Council. "
             "Under s.37(2)(g) Income-tax Act 2025, delayed MSME dues may only be deductible when paid (consult your tax adviser)."
             f"{dispute_note}\n"
-            f"Contact: {contact}."
+            f"{ignore_line} Contact: {contact}."
         )
     else:
         text = (
             f"Dear {p.buyer_name},\n\n"
             f"This is a formal reminder regarding Invoice {p.invoice_number} dated {inv_dt_str} "
             f"(due {due_str}) from {p.business_name}, now overdue by {p.days_overdue} days. "
-            f"The principal/total amount due is Rs {amt}.\n\n"
+            f"The total amount due is Rs {amt}.\n\n"
             f"{legal_formal}"
             f"{dispute_note}\n\n"
-            f"Please settle the dues by {deadline_str}.\n\n"
+            f"Please settle the dues by {deadline_str}. {ignore_line}\n\n"
             f"Regards,\n{contact}\n{p.business_name}"
         )
     return subject, text
@@ -213,6 +264,8 @@ def _render_hi(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
             "केवल अविवादित राशि का अनुरोध किया जा रहा है।"
         )
 
+    ignore_line = "यदि आपने यह भुगतान पहले ही कर दिया है, तो कृपया इस संदेश को अनदेखा करें और भुगतान संदर्भ साझा करें।"
+
     if tone == Tone.POLITE:
         subject = f"भुगतान अनुस्मारक: चालान {p.invoice_number} (₹{amt})"
         text = (
@@ -220,7 +273,7 @@ def _render_hi(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
             f"{p.business_name} की ओर से चालान {p.invoice_number} (दिनांक {p.invoice_date.isoformat()}, "
             f"देय तिथि {due_str}) के ₹{amt} के भुगतान हेतु विनम्र अनुस्मारक।"
             f"{dispute_note}\n\n"
-            f"कृपया भुगतान की संभावित तिथि की पुष्टि करें। संपर्क: {contact}।"
+            f"कृपया भुगतान की संभावित तिथि की पुष्टि करें। {ignore_line} संपर्क: {contact}।"
         )
         return subject, text
 
@@ -233,7 +286,7 @@ def _render_hi(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
             f"देय राशि: ₹{amt}। एमएसएमईडी अधिनियम, 2006 की धारा 15 के अनुसार स्वीकृति के 45 दिनों के भीतर भुगतान आवश्यक है "
             f"और धारा 16 के तहत आरबीआई बैंक दर के तीन गुना पर मासिक चक्रवृद्धि ब्याज लागू होता है (अब तक परिकलित ब्याज: ₹{interest})।"
             f"{dispute_note}\n\n"
-            f"कृपया शीघ्र भुगतान करें। संपर्क: {contact}।"
+            f"कृपया शीघ्र भुगतान करें। {ignore_line} संपर्क: {contact}।"
         )
         return subject, text
 
@@ -250,7 +303,7 @@ def _render_hi(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
             f"चालान {p.invoice_number} ({p.business_name}, {p.days_overdue} दिन अतिदेय) के ₹{amt} "
             f"(ब्याज ₹{interest}) का भुगतान {deadline_str} तक न होने पर हम एमएसएमई सुविधा परिषद में आवेदन कर सकते हैं। "
             "आयकर अधिनियम 2025 की धारा 37(2)(g) के संबंध में कृपया अपने कर सलाहकार से परामर्श लें।"
-            f"{dispute_note} संपर्क: {contact}।"
+            f"{dispute_note} {ignore_line} संपर्क: {contact}।"
         )
     else:
         text = (
@@ -262,6 +315,7 @@ def _render_hi(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
             "आयकर अधिनियम, 2025 की धारा 37(2)(g) के तहत सूक्ष्म एवं लघु उद्यमों को देय विलंबित राशि की कटौती "
             f"केवल वास्तविक भुगतान पर ही मिल सकती है (कृपया अपने कर सलाहकार से परामर्श लें)।{msme1}"
             f"{dispute_note}\n\n"
+            f"{ignore_line}\n\n"
             f"सादर,\n{contact}\n{p.business_name}"
         )
     return subject, text
@@ -281,6 +335,8 @@ def _render_gu(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
             "માત્ર બિન-વિવાદિત રકમની વિનંતી છે."
         )
 
+    ignore_line = "જો તમે આ ચુકવણી પહેલેથી જ કરી દીધી હોય, તો કૃપા કરીને આ સંદેશને અવગણો અને ચુકવણીનો સંદર્ભ શેર કરો."
+
     if tone == Tone.POLITE:
         subject = f"ચુકવણી રિમાઇન્ડર: ઇન્વોઇસ {p.invoice_number} (₹{amt})"
         text = (
@@ -288,7 +344,7 @@ def _render_gu(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
             f"{p.business_name} તરફથી ઇન્વોઇસ {p.invoice_number} (તારીખ {p.invoice_date.isoformat()}, "
             f"નિયત તારીખ {due_str}) ની બાકી રકમ ₹{amt} માટે વિનમ્ર રિમાઇન્ડર."
             f"{dispute_note}\n\n"
-            f"કૃપા કરીને ચુકવણીની તારીખ જણાવશો. સંપર્ક: {contact}."
+            f"કૃપા કરીને ચુકવણીની તારીખ જણાવશો. {ignore_line} સંપર્ક: {contact}."
         )
         return subject, text
 
@@ -301,7 +357,7 @@ def _render_gu(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
             f"બાકી રકમ: ₹{amt}. MSMED એક્ટ, 2006 ની કલમ 15 મુજબ સ્વીકૃતિના 45 દિવસમાં ચુકવણી જરૂરી છે "
             f"અને કલમ 16 મુજબ RBI બેંક દરના ત્રણ ગણા માસિક ચક્રવૃદ્ધિ વ્યાજ લાગુ પડે છે (આજ સુધીનું ગણતરી કરેલ વ્યાજ: ₹{interest})."
             f"{dispute_note}\n\n"
-            f"કૃપા કરીને તાત્કાલિક ચુકવણી કરો. સંપર્ક: {contact}."
+            f"કૃપા કરીને તાત્કાલિક ચુકવણી કરો. {ignore_line} સંપર્ક: {contact}."
         )
         return subject, text
 
@@ -318,7 +374,7 @@ def _render_gu(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
             f"ઇન્વોઇસ {p.invoice_number} ({p.business_name}, {p.days_overdue} દિવસ બાકી) ના ₹{amt} "
             f"(વ્યાજ ₹{interest}) ની ચુકવણી {deadline_str} સુધીમાં ન થાય તો અમે MSME ફેસિલિટેશન કાઉન્સિલમાં અરજી કરી શકીએ છીએ. "
             "આવકવેરા કાયદા 2025 ની કલમ 37(2)(g) અંગે તમારા કર સલાહકારની સલાહ લો."
-            f"{dispute_note} સંપર્ક: {contact}."
+            f"{dispute_note} {ignore_line} સંપર્ક: {contact}."
         )
     else:
         text = (
@@ -329,6 +385,7 @@ def _render_gu(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
             "આવકવેરા કાયદો, 2025 ની કલમ 37(2)(g) હેઠળ માઇક્રો અને સ્મોલ એન્ટરપ્રાઇઝને બાકી રકમની કપાત "
             f"માત્ર વાસ્તવિક ચુકવણી પર જ મળી શકે છે (કૃપા કરીને તમારા કર સલાહકારની સલાહ લો).{msme1}"
             f"{dispute_note}\n\n"
+            f"{ignore_line}\n\n"
             f"આભાર,\n{contact}\n{p.business_name}"
         )
     return subject, text

@@ -18,14 +18,19 @@ from app.core.invoice_helpers import (
     open_disputed_amount_for_invoice,
     today_ist,
 )
-from app.core.payment_helpers import compute_invoice_ledger_bundle
+from app.core.payment_helpers import (
+    compute_invoice_ledger_bundle,
+    invoice_write_off_and_claim_flags,
+)
 from app.core.rates_loader import load_rate_table
 from app.db.session import get_db
 from app.domain.interest import PartialPeriodMethod, compute_interest_schedule
 from app.domain.lifecycle import derive_status
+from app.domain.limitation import compute_limitation
 from app.domain.reminders import PromiseStatus, promise_status
 from app.jobs.handlers import _paid_after_promise, _pending_realisation_for_invoice
 from app.models.buyer import Buyer
+from app.models.claim import DebtAcknowledgement
 from app.models.invoice import Invoice
 from app.models.reminder import Promise
 from app.schemas.invoice import (
@@ -38,6 +43,7 @@ from app.schemas.invoice import (
     InvoiceResponse,
     InvoiceSummaryResponse,
     InvoiceUpdate,
+    LimitationSummary,
     OpenPromiseSummary,
 )
 
@@ -514,6 +520,9 @@ def get_invoice_summary(
         interest_unpaid_total = Decimal("0.00")
         balance_due = max(Decimal("0.00"), inv.total_amount - bundle.total_paid - bundle.total_adjustments)
 
+    written_off, claim_filed = invoice_write_off_and_claim_flags(
+        db, ctx.business.id, inv.id
+    )
     status_val = derive_status(
         confirmed=inv.confirmed_at is not None,
         cancelled=inv.cancelled_at is not None,
@@ -523,6 +532,8 @@ def get_invoice_summary(
         balance_due=balance_due,
         paid_total=bundle.total_paid,
         has_open_dispute=open_disputed > Decimal("0.00"),
+        written_off=written_off,
+        claim_filed=claim_filed,
     )
 
     schedule_resp: InterestScheduleResponse | None = None
@@ -603,6 +614,28 @@ def get_invoice_summary(
     if _pending_realisation_for_invoice(db, ctx.business.id, inv.id) > Decimal("0.00"):
         paused_reasons.append("pending_cheque")
 
+    limitation_summary: LimitationSummary | None = None
+    if app_day is not None and inv.cancelled_at is None:
+        last_ack_date = db.execute(
+            select(func.max(DebtAcknowledgement.acknowledged_on)).where(
+                DebtAcknowledgement.business_id == ctx.business.id,
+                DebtAcknowledgement.invoice_id == inv.id,
+            )
+        ).scalar_one_or_none()
+        lim = compute_limitation(
+            appointed_day=app_day,
+            last_payment_date=bundle.last_payment_date,
+            last_acknowledgement_date=last_ack_date,
+            as_of=effective_as_of,
+            years=settings.LIMITATION_YEARS,
+        )
+        limitation_summary = LimitationSummary(
+            start_date=lim.start_date,
+            expiry_date=lim.expiry_date,
+            days_left=lim.days_left,
+            status=lim.status.value,
+        )
+
     return InvoiceSummaryResponse(
         invoice=inv_resp,
         as_of=effective_as_of,
@@ -625,5 +658,6 @@ def get_invoice_summary(
         total_paid=bundle.total_paid,
         verified_paid_total=bundle.verified_paid_total,
         unverified_paid_total=bundle.unverified_paid_total,
+        limitation=limitation_summary,
         interest_schedule=schedule_resp,
     )

@@ -219,6 +219,13 @@ class OpenPromiseSummary(BaseModel):
     status: str
 
 
+class LimitationSummary(BaseModel):
+    start_date: date
+    expiry_date: date
+    days_left: int
+    status: str
+
+
 class InvoiceSummaryResponse(BaseModel):
     invoice: InvoiceResponse
     as_of: date
@@ -241,4 +248,5 @@ class InvoiceSummaryResponse(BaseModel):
     total_paid: Decimal
     verified_paid_total: Decimal
     unverified_paid_total: Decimal
+    limitation: LimitationSummary | None = None
     interest_schedule: InterestScheduleResponse | None

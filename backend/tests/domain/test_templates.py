@@ -8,6 +8,7 @@ from app.domain.templates import (
     Channel,
     Language,
     ReminderParams,
+    find_forbidden_words,
     format_inr,
     render_reminder,
 )
@@ -79,18 +80,17 @@ def test_all_18_templates_render_no_placeholders_no_forbidden_words(
     assert msg1.text.strip()
     assert "{" not in msg1.text and "}" not in msg1.text
 
-    import re
-
-    combined = f"{msg1.subject}\n{msg1.text}\n{msg1.html}".lower()
-    for word in _FORBIDDEN_WORDS:
-        if word.isascii():
-            assert not re.search(rf"\b{re.escape(word)}\b", combined), (
-                f"Forbidden word '{word}' found in {tone}/{lang}/{channel}"
-            )
-        else:
-            assert word not in combined, (
-                f"Forbidden word '{word}' found in {tone}/{lang}/{channel}"
-            )
+    combined = f"{msg1.subject}\n{msg1.text}\n{msg1.html}"
+    assert not find_forbidden_words(combined), (
+        f"Forbidden words found in {tone}/{lang}/{channel}: {find_forbidden_words(combined)}"
+    )
+    assert "principal/total amount due" not in msg1.text
+    if lang == Language.EN:
+        assert "already made this payment" in msg1.text
+    elif lang == Language.HI:
+        assert "पहले ही कर दिया है" in msg1.text
+    elif lang == Language.GU:
+        assert "પહેલેથી જ કરી દીધી હોય" in msg1.text
 
     if channel == Channel.WHATSAPP:
         assert len(msg1.text) <= 900
@@ -126,3 +126,22 @@ def test_html_output_escapes_script_and_quotes() -> None:
     assert "<script>" not in msg.html
     assert "&lt;script&gt;" in msg.html
     assert "&quot;" in msg.html
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "we will start blacklisting you",
+        "this is harassment",
+        "a threatening notice",
+        "defamation case",
+        "you should be ashamed",
+        "I will call the police",
+    ],
+)
+def test_forbidden_word_stem_checker_flags_abusive_sentences(sentence: str) -> None:
+    assert find_forbidden_words(sentence), f"Expected '{sentence}' to be flagged"
+
+
+def test_forbidden_word_stem_checker_allows_confirm() -> None:
+    assert find_forbidden_words("please confirm the payment date") == []

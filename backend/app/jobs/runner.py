@@ -122,13 +122,14 @@ def process_due_jobs(
     time_budget_seconds: float = 20.0,
     max_jobs: int = 25,
     batch_size: int = 5,
-) -> dict[str, int]:
+) -> dict[str, Any]:
     """Process due jobs within time_budget_seconds and max_jobs; each job has its own transaction."""
     start = time.monotonic()
     processed = 0
     succeeded = 0
     failed = 0
     dead = 0
+    earliest_retry_at: datetime | None = None
 
     while processed < max_jobs and (time.monotonic() - start) < time_budget_seconds:
         to_claim = min(batch_size, max_jobs - processed)
@@ -171,6 +172,8 @@ def process_due_jobs(
                         job.updated_at = datetime.now(timezone.utc)
                         job_db.commit()
                         failed += 1
+                        if earliest_retry_at is None or job.run_after < earliest_retry_at:
+                            earliest_retry_at = job.run_after
                         continue
                     err_msg = f"{type(exc).__name__}: {exc}"
                     logger.warning("Job %s (%s) failed: %s", job_id, job_kind, err_msg)
@@ -180,10 +183,13 @@ def process_due_jobs(
                         dead += 1
                     else:
                         failed += 1
+                        if earliest_retry_at is None or job.run_after < earliest_retry_at:
+                            earliest_retry_at = job.run_after
 
     return {
         "processed": processed,
         "succeeded": succeeded,
         "failed": failed,
         "dead": dead,
+        "earliest_retry_at": earliest_retry_at,
     }

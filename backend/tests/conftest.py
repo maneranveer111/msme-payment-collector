@@ -3,6 +3,8 @@ import secrets
 from collections.abc import Generator
 from pathlib import Path
 
+os.environ["SCHEDULER_ENABLED"] = "false"
+
 import pytest
 from alembic import command
 from alembic.config import Config

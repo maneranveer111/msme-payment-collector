@@ -21,6 +21,7 @@ from app.domain.ledger import (
     compute_ledger,
 )
 from app.models.acceptance import AcceptanceEvent
+from app.models.claim import Claim, ClaimInvoice, InvoiceWriteOff
 from app.models.invoice import Invoice
 from app.models.payment import (
     Adjustment,
@@ -140,6 +141,7 @@ class InvoiceLedgerBundle:
     interest_includes_gst: bool
     partial_period_method: str
     payment_order: str
+    last_payment_date: date | None = None
 
 
 def build_invoice_ledger_events(
@@ -325,6 +327,10 @@ def compute_invoice_ledger_bundle(
             db, invoice.business_id, invoice.id, extra_events=extra_events
         )
     )
+    payment_dates = [
+        ev.event_date for ev in ledger_events if ev.kind == LedgerEventKind.PAYMENT
+    ]
+    last_payment_date = max(payment_dates) if payment_dates else None
 
     ledger_res: LedgerResult | None = None
     if int_start is not None and invoice.cancelled_at is None:
@@ -354,4 +360,28 @@ def compute_invoice_ledger_bundle(
         interest_includes_gst=includes_gst,
         partial_period_method=partial_method.value,
         payment_order=payment_order.value,
+        last_payment_date=last_payment_date,
     )
+
+
+def invoice_write_off_and_claim_flags(
+    db: Session, business_id: uuid.UUID, invoice_id: uuid.UUID
+) -> tuple[bool, bool]:
+    """Return (written_off, claim_filed) for an invoice."""
+    wo = db.execute(
+        select(InvoiceWriteOff.id).where(
+            InvoiceWriteOff.business_id == business_id,
+            InvoiceWriteOff.invoice_id == invoice_id,
+        )
+    ).scalar_one_or_none()
+    cf = db.execute(
+        select(Claim.id)
+        .join(ClaimInvoice, ClaimInvoice.claim_id == Claim.id)
+        .where(
+            Claim.business_id == business_id,
+            ClaimInvoice.business_id == business_id,
+            ClaimInvoice.invoice_id == invoice_id,
+            Claim.status == "filed",
+        )
+    ).scalar_one_or_none()
+    return (wo is not None, cf is not None)

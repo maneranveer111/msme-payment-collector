@@ -27,6 +27,8 @@ class SkipCode(str, Enum):
     CANCELLED_OR_DRAFT = "CANCELLED_OR_DRAFT"
     AWAITING_ACCEPTANCE = "AWAITING_ACCEPTANCE"
     SETTLED = "SETTLED"
+    WRITTEN_OFF = "WRITTEN_OFF"
+    CLAIM_FILED = "CLAIM_FILED"
     OPTED_OUT = "OPTED_OUT"
     NOTHING_TO_CHASE = "NOTHING_TO_CHASE"
     PROMISE_ACTIVE = "PROMISE_ACTIVE"
@@ -101,13 +103,15 @@ def plan_next_reminder(inputs: PlannerInputs) -> PlanDecision | SkipDecision:
     1. CANCELLED_OR_DRAFT
     2. AWAITING_ACCEPTANCE
     3. SETTLED
-    4. OPTED_OUT
-    5. NOTHING_TO_CHASE
+    4. WRITTEN_OFF
+    5. CLAIM_FILED
+    6. OPTED_OUT
+    7. NOTHING_TO_CHASE
     (PROMISE_MISSED bypasses PROMISE_ACTIVE and MIN_GAP for its own promise)
-    6. PROMISE_ACTIVE
-    7. MIN_GAP
-    8. NOT_DUE_YET (or no appointed_day)
-    9. ALREADY_GENERATED (including when any later step already exists)
+    8. PROMISE_ACTIVE
+    9. MIN_GAP
+    10. NOT_DUE_YET (or no appointed_day)
+    11. ALREADY_GENERATED (including when any later step already exists)
     """
     if inputs.status in (InvoiceStatus.CANCELLED, InvoiceStatus.DRAFT):
         return SkipDecision(SkipCode.CANCELLED_OR_DRAFT)
@@ -115,6 +119,10 @@ def plan_next_reminder(inputs: PlannerInputs) -> PlanDecision | SkipDecision:
         return SkipDecision(SkipCode.AWAITING_ACCEPTANCE)
     if inputs.status == InvoiceStatus.SETTLED:
         return SkipDecision(SkipCode.SETTLED)
+    if inputs.status == InvoiceStatus.WRITTEN_OFF:
+        return SkipDecision(SkipCode.WRITTEN_OFF)
+    if inputs.status == InvoiceStatus.CLAIM_FILED:
+        return SkipDecision(SkipCode.CLAIM_FILED)
     if inputs.buyer_opted_out:
         return SkipDecision(SkipCode.OPTED_OUT)
 

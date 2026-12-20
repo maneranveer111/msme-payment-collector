@@ -120,6 +120,14 @@ def test_skip_codes_and_precedence() -> None:
         _base_inputs(status=InvoiceStatus.SETTLED, buyer_opted_out=True)
     ) == SkipDecision(SkipCode.SETTLED)
 
+    # 3b. WRITTEN_OFF and CLAIM_FILED beat OPTED_OUT
+    assert plan_next_reminder(
+        _base_inputs(status=InvoiceStatus.WRITTEN_OFF, buyer_opted_out=True)
+    ) == SkipDecision(SkipCode.WRITTEN_OFF)
+    assert plan_next_reminder(
+        _base_inputs(status=InvoiceStatus.CLAIM_FILED, buyer_opted_out=True)
+    ) == SkipDecision(SkipCode.CLAIM_FILED)
+
     # 4. OPTED_OUT beats NOTHING_TO_CHASE
     assert plan_next_reminder(
         _base_inputs(buyer_opted_out=True, balance_due=Decimal("0.00"))

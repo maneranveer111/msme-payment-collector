@@ -146,7 +146,22 @@ Check endpoints:
 | `POST` | `/businesses/{business_id}/buyers/{buyer_id}/reminders-opt-in` | `owner`, `accountant` |
 | `GET` | `/public/unsubscribe/{token}` | Public (token-gated, IP rate-limited) |
 | `POST` | `/public/unsubscribe/{token}` | Public (token-gated, IP rate-limited) |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/acknowledgements` | `owner`, `staff`, `accountant` |
+| `GET` | `/businesses/{business_id}/invoices/{invoice_id}/acknowledgements` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/invoices/{invoice_id}/write-off` | `owner` |
+| `POST` | `/businesses/{business_id}/claims/readiness` | `owner`, `accountant` |
+| `POST` | `/businesses/{business_id}/claims` | `owner`, `accountant` |
+| `POST` | `/businesses/{business_id}/claims/{claim_id}/generate-pack` | `owner`, `accountant` |
+| `GET` | `/businesses/{business_id}/claims` | `owner`, `accountant` |
+| `GET` | `/businesses/{business_id}/claims/{claim_id}` | `owner`, `accountant` |
+| `GET` | `/businesses/{business_id}/claims/{claim_id}/download` | `owner`, `accountant` |
+| `POST` | `/businesses/{business_id}/claims/{claim_id}/filed` | `owner` |
+| `POST` | `/businesses/{business_id}/claims/{claim_id}/events` | `owner`, `accountant` |
+| `POST` | `/businesses/{business_id}/claims/{claim_id}/close` | `owner` |
+| `GET` | `/businesses/{business_id}/dashboard` | `owner`, `staff`, `accountant` |
 | `POST` | `/internal/tick` | `X-Tick-Secret` header |
+
+**Configuration settings (names only):** `LIMITATION_YEARS`, `CLAIM_PACK_MAX_MB`, `CLAIM_INCLUDE_EVIDENCE_FILES`, `DAILY_RUN_HOUR_IST` (see `backend/.env.example`).
 
 **Statement & reminder notes:**
 - To undo a mistaken statement match, record a `reversed` payment event via `POST /businesses/{business_id}/payments/{payment_id}/events` (after releasing any active allocations).
@@ -154,9 +169,11 @@ Check endpoints:
 - Opting out via `/public/unsubscribe/{token}` stops automated reminders only; the supplier's legal rights under the MSMED Act are unaffected.
 
 ### Background Jobs on Free Hosting
-Free-tier web services sleep or restart at any time, so background work uses a Postgres `jobs` table (`SELECT ... FOR UPDATE SKIP LOCKED`) instead of Celery/Redis:
-- In production (`APP_ENV=production`), an in-process `asyncio` task runs every 5 minutes when `SCHEDULER_ENABLED` is true.
-- An external pinger (such as cron-job.org) can call `POST /internal/tick` with header `X-Tick-Secret: <TICK_SECRET>` every 10 minutes to wake the service, schedule daily reminder generation/promise-watch/housekeeping, and process due jobs within a 20-second budget.
+Free-tier web services sleep or restart at any time, so background work uses a Postgres `jobs` table (`SELECT ... FOR UPDATE SKIP LOCKED`) instead of Celery/Redis, while allowing Neon's free Postgres compute to sleep when idle:
+- **Monitor 1**: calls `GET /health` every 10 minutes (keeps the Render service awake, no database access).
+- **Monitor 2**: calls `POST /internal/tick` with the `X-Tick-Secret: <TICK_SECRET>` header once a day at 09:00 IST.
+- **Do NOT call `POST /internal/tick` every few minutes** because that keeps Neon awake and uses up the free compute hours.
+- When `APP_ENV=production` (`SCHEDULER_ENABLED` defaults to true only in production), the in-process scheduler keeps an in-memory `next_run` time and touches the database only once per IST day at or after `DAILY_RUN_HOUR_IST` (default `9`, with catch-up if missed), when a job is enqueued by an API call in that process (after a 2-second delay), or at a failed job's known retry `run_after` time.
 
 ### 4. Run tests
 

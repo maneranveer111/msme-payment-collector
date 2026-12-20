@@ -6,6 +6,8 @@ from typing import Any
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.core.audit import write_audit
+from app.core.claim_pack import ClaimPackError, build_claim_pack_zip
 from app.core.config import get_settings
 from app.core.email import (
     EmailProvider,
@@ -18,8 +20,10 @@ from app.core.payment_helpers import (
     DerivedPaymentState,
     compute_invoice_ledger_bundle,
     derive_payment_status,
+    invoice_write_off_and_claim_flags,
 )
 from app.domain.lifecycle import derive_status
+from app.domain.limitation import LimitationStatus, compute_limitation
 from app.domain.reminders import (
     PlanDecision,
     PlannerInputs,
@@ -33,6 +37,7 @@ from app.jobs.runner import register_handler
 from app.models.acceptance import AcceptanceToken
 from app.models.business import Business
 from app.models.buyer import Buyer
+from app.models.claim import Claim, ClaimEvent, DebtAcknowledgement
 from app.models.invoice import Invoice
 from app.models.payment import Payment, PaymentAllocation, PaymentEvent
 from app.models.refresh_token import RefreshToken
@@ -172,6 +177,9 @@ def handle_generate_reminders(db: Session, payload: dict[str, Any]) -> dict[str,
             )
             interest_to_date = Decimal("0.00")
 
+        written_off, claim_filed = invoice_write_off_and_claim_flags(
+            db, business_id, inv.id
+        )
         status_val = derive_status(
             confirmed=True,
             cancelled=False,
@@ -181,6 +189,8 @@ def handle_generate_reminders(db: Session, payload: dict[str, Any]) -> dict[str,
             balance_due=balance_due,
             paid_total=bundle.total_paid,
             has_open_dispute=open_disputed > Decimal("0.00"),
+            written_off=written_off,
+            claim_filed=claim_filed,
         )
 
         # Existing non-cancelled scheduled reminders for this invoice
@@ -535,6 +545,91 @@ def handle_promise_watch(db: Session, payload: dict[str, Any]) -> dict[str, Any]
     return {"notified": notified}
 
 
+def handle_limitation_watch(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
+    business_id = uuid.UUID(payload["business_id"])
+    day = date.fromisoformat(payload["day"])
+    years = get_settings().LIMITATION_YEARS
+
+    invoices = (
+        db.execute(
+            select(Invoice).where(
+                Invoice.business_id == business_id,
+                Invoice.confirmed_at.is_not(None),
+                Invoice.cancelled_at.is_(None),
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    notified = 0
+    for inv in invoices:
+        try:
+            bundle = compute_invoice_ledger_bundle(db, inv, as_of=day)
+        except ValueError:
+            continue
+        if bundle.appointed_day is None:
+            continue
+
+        balance_due = (
+            bundle.ledger.balance_due
+            if bundle.ledger is not None
+            else max(
+                Decimal("0.00"),
+                inv.total_amount - bundle.total_paid - bundle.total_adjustments,
+            )
+        )
+        if balance_due <= Decimal("0.00"):
+            continue
+
+        last_ack = db.execute(
+            select(func.max(DebtAcknowledgement.acknowledged_on)).where(
+                DebtAcknowledgement.business_id == business_id,
+                DebtAcknowledgement.invoice_id == inv.id,
+            )
+        ).scalar_one_or_none()
+
+        lim = compute_limitation(
+            appointed_day=bundle.appointed_day,
+            last_payment_date=bundle.last_payment_date,
+            last_acknowledgement_date=last_ack,
+            as_of=day,
+            years=years,
+        )
+        if lim.status not in (
+            LimitationStatus.WARN_180,
+            LimitationStatus.WARN_90,
+            LimitationStatus.WARN_30,
+            LimitationStatus.EXPIRED,
+        ):
+            continue
+
+        kind = f"limitation:{inv.id}:{lim.status.value}"
+        exists = db.execute(
+            select(Notification.id).where(
+                Notification.business_id == business_id,
+                Notification.kind == kind,
+            )
+        ).scalar_one_or_none()
+        if exists is None:
+            db.add(
+                Notification(
+                    business_id=business_id,
+                    user_id=None,
+                    kind=kind,
+                    title=f"Limitation {lim.status.value}: {inv.invoice_number}",
+                    body=(
+                        f"Invoice {inv.invoice_number} limitation expires on "
+                        f"{lim.expiry_date.isoformat()} ({lim.days_left} days left)."
+                    ),
+                    link=f"/businesses/{business_id}/invoices/{inv.id}",
+                )
+            )
+            notified += 1
+
+    return {"notified": notified}
+
+
 def handle_housekeeping(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     r1 = db.execute(
@@ -556,8 +651,76 @@ def handle_housekeeping(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def handle_build_claim_pack(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
+    claim_id = uuid.UUID(payload["claim_id"])
+    claim = db.execute(select(Claim).where(Claim.id == claim_id)).scalar_one_or_none()
+    if claim is None:
+        return {"skipped": "not_found"}
+
+    now = datetime.now(timezone.utc)
+    today = today_ist()
+    try:
+        pack_key, pack_sha256, size_bytes, manifest_sha256 = build_claim_pack_zip(db, claim)
+    except ClaimPackError as exc:
+        err_msg = str(exc)[:300]
+        claim.status = "failed"
+        claim.generation_error = err_msg
+        claim.updated_at = now
+        db.add(
+            ClaimEvent(
+                business_id=claim.business_id,
+                claim_id=claim.id,
+                kind="pack_failed",
+                occurred_on=today,
+                detail={"error": err_msg},
+                actor_user_id=None,
+            )
+        )
+        write_audit(
+            db,
+            business_id=claim.business_id,
+            actor_user_id=None,
+            action="claim.pack_failed",
+            entity_type="claim",
+            entity_id=claim.id,
+            payload={"error": err_msg},
+        )
+        return {"status": "failed", "error": err_msg}
+
+    claim.pack_storage_key = pack_key
+    claim.pack_sha256 = pack_sha256
+    claim.pack_size_bytes = size_bytes
+    claim.pack_generated_at = now
+    claim.manifest_sha256 = manifest_sha256
+    claim.generation_error = None
+    claim.status = "ready"
+    claim.updated_at = now
+    db.add(
+        ClaimEvent(
+            business_id=claim.business_id,
+            claim_id=claim.id,
+            kind="pack_generated",
+            occurred_on=today,
+            detail={"pack_sha256": pack_sha256, "size_bytes": size_bytes},
+            actor_user_id=None,
+        )
+    )
+    write_audit(
+        db,
+        business_id=claim.business_id,
+        actor_user_id=None,
+        action="claim.pack_generated",
+        entity_type="claim",
+        entity_id=claim.id,
+        payload={"pack_sha256": pack_sha256, "size_bytes": size_bytes},
+    )
+    return {"status": "ready", "size_bytes": size_bytes}
+
+
 def register_all_handlers() -> None:
     register_handler("generate_reminders", handle_generate_reminders)
     register_handler("send_reminder_email", handle_send_reminder_email)
     register_handler("promise_watch", handle_promise_watch)
+    register_handler("limitation_watch", handle_limitation_watch)
     register_handler("housekeeping", handle_housekeeping)
+    register_handler("build_claim_pack", handle_build_claim_pack)

@@ -46,6 +46,11 @@ def internal_tick(
     x_tick_secret: str | None = Header(default=None, alias="X-Tick-Secret"),
     db: Session = Depends(get_db),
 ) -> dict[str, int]:
+    """Run one daily scheduler + job batch tick.
+
+    Intended for one daily external call (e.g. 09:00 IST) with X-Tick-Secret;
+    do not poll every few minutes because that keeps Neon awake.
+    """
     settings = get_settings()
     if (
         not settings.TICK_SECRET

@@ -305,6 +305,25 @@ def test_approve_send_retry_daily_cap_whatsapp_and_unsubscribe(
         json={"email": staff_email, "role": "staff"},
     )
 
+    # Preview reminder (any role, writes nothing)
+    prev = client.post(
+        f"/businesses/{biz_id}/invoices/{inv_id}/reminders/preview",
+        headers=_headers(staff_tokens),
+        json={"tone": "FIRM", "language": "en", "channel": "email"},
+    )
+    assert prev.status_code == 200, prev.text
+    prev_body = prev.json()
+    assert "Overdue payment notice" in prev_body["subject"]
+    assert "Section 15" in prev_body["text"]
+    assert "<html" in prev_body["html"].lower()
+    assert (
+        client.get(
+            f"/businesses/{biz_id}/reminders?invoice_id={inv_id}",
+            headers=_headers(staff_tokens),
+        ).json()["total"]
+        == 0
+    )
+
     # Create manual email reminder
     rem = client.post(
         f"/businesses/{biz_id}/invoices/{inv_id}/reminders",

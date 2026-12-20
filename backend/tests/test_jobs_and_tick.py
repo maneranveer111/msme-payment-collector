@@ -153,3 +153,37 @@ def test_internal_tick_secret_idempotency_catchup_and_health(
     finally:
         monkeypatch.delenv("TICK_SECRET", raising=False)
         get_settings.cache_clear()
+
+
+def test_in_process_scheduler_zero_db_calls_when_nothing_due() -> None:
+    from app.jobs.scheduler import InProcessScheduler
+
+    # 2026-12-20 08:00 IST == 02:30 UTC (before 09:00 IST daily run)
+    now_before_daily = datetime(2026, 12, 20, 2, 30, tzinfo=timezone.utc)
+    sched = InProcessScheduler()
+    sched.reset(now_utc=now_before_daily)
+
+    db_calls = 0
+
+    def _fail_if_called():
+        nonlocal db_calls
+        db_calls += 1
+        raise AssertionError("session_factory must not be called when nothing is due")
+
+    # Repeated checks before 09:00 IST make zero DB calls
+    for mins in (0, 5, 10, 25):
+        ran = sched.run_once_if_due(
+            _fail_if_called,  # type: ignore[arg-type]
+            now_utc=now_before_daily + timedelta(minutes=mins),
+        )
+        assert ran is False
+    assert db_calls == 0
+    assert sched.next_wakeup_delay(now_before_daily) == 3600.0
+
+
+def test_scheduler_enabled_defaults_to_production_only() -> None:
+    from app.core.config import Settings
+
+    assert Settings(APP_ENV="development", SCHEDULER_ENABLED=None).is_scheduler_enabled is False
+    assert Settings(APP_ENV="production", SCHEDULER_ENABLED=None).is_scheduler_enabled is True
+    assert Settings(APP_ENV="production", SCHEDULER_ENABLED=False).is_scheduler_enabled is False
