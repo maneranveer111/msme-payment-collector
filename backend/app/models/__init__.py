@@ -16,6 +16,12 @@ from app.models.payment import (
     PaymentEvent,
 )
 from app.models.refresh_token import RefreshToken
+from app.models.statement import (
+    BankAccount,
+    StatementRow,
+    StatementRowDecision,
+    StatementUpload,
+)
 from app.models.user import User
 
 __all__ = [
@@ -24,6 +30,7 @@ __all__ = [
     "Adjustment",
     "AdjustmentVoid",
     "AuditLog",
+    "BankAccount",
     "Business",
     "Buyer",
     "Dispute",
@@ -36,5 +43,8 @@ __all__ = [
     "PaymentAllocation",
     "PaymentEvent",
     "RefreshToken",
+    "StatementRow",
+    "StatementRowDecision",
+    "StatementUpload",
     "User",
 ]

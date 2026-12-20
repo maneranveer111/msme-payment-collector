@@ -1,0 +1,13 @@
+Account Name,Acme Engineering Works
+Account Number,XXXX1234
+Statement Period,01/12/2026 to 31/12/2026
+
+Txn Date,Narration,Chq/Ref No,Debit,Credit,Balance
+05/12/2026,UPI/123456789012/ABC Industries,UTR111,,"1,00,000.00","2,50,000.00"
+10-12-2026,NEFT-HDFCN0001234567890-Beta Traders,,"25,000.50",,"2,24,999.50"
+15 Dec 2026,CHQ 654321 Gamma Corp,654321,,"50,000.00","2,74,999.50"
+20/12/26,=SUM(A1:A2) Formula Narration,,,100.00,"2,75,099.50"
+20/12/26,Duplicate Row Test,,,500.00,"2,75,599.50"
+20/12/26,Duplicate Row Test,,,500.00,"2,75,599.50"
+21/12/2026,Both Nonzero Row,,10.00,20.00,"2,75,599.50"
+,Closing Balance Total,,25000.50,151100.00,"2,75,599.50"

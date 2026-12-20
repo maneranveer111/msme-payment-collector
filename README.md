@@ -113,6 +113,24 @@ Check endpoints:
 | `GET` | `/businesses/{business_id}/invoices/{invoice_id}/adjustments` | `owner`, `staff`, `accountant` |
 | `POST` | `/businesses/{business_id}/invoices/{invoice_id}/adjustments/{adj_id}/void` | `owner` |
 | `GET` | `/businesses/{business_id}/invoices/{invoice_id}/ledger` | `owner`, `staff`, `accountant` |
+| `POST` | `/businesses/{business_id}/bank-accounts` | `owner`, `accountant` |
+| `GET` | `/businesses/{business_id}/bank-accounts` | `owner`, `accountant` |
+| `PATCH` | `/businesses/{business_id}/bank-accounts/{account_id}` | `owner`, `accountant` |
+| `DELETE` | `/businesses/{business_id}/bank-accounts/{account_id}` | `owner`, `accountant` (archives) |
+| `POST` | `/businesses/{business_id}/statements/preview` | `owner`, `accountant` |
+| `POST` | `/businesses/{business_id}/statements/import` | `owner`, `accountant` |
+| `GET` | `/businesses/{business_id}/statements` | `owner`, `accountant` |
+| `GET` | `/businesses/{business_id}/statements/{upload_id}/rows` | `owner`, `accountant` |
+| `POST` | `/businesses/{business_id}/statement-rows/{row_id}/match` | `owner`, `accountant` |
+| `POST` | `/businesses/{business_id}/statement-rows/{row_id}/create-payment` | `owner`, `accountant` |
+| `POST` | `/businesses/{business_id}/statement-rows/{row_id}/ignore` | `owner`, `accountant` |
+| `POST` | `/businesses/{business_id}/statement-rows/{row_id}/unignore` | `owner`, `accountant` |
+| `DELETE` | `/businesses/{business_id}/statements/{upload_id}/file` | `owner`, `accountant` (purges stored bytes) |
+| `POST` | `/businesses/{business_id}/statements/{upload_id}/redact-unmatched` | `owner` (redacts unmatched narrations) |
+
+**Statement reconciliation notes:**
+- To undo a mistaken statement match, record a `reversed` payment event via `POST /businesses/{business_id}/payments/{payment_id}/events` (after releasing any active allocations).
+- To remove unrelated personal transactions from an uploaded statement, the owner can call `POST /businesses/{business_id}/statements/{upload_id}/redact-unmatched` (replaces unmatched narrations with `[removed]`).
 
 ### 4. Run tests
 

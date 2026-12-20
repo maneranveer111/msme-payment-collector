@@ -385,6 +385,16 @@ def test_allocation_rules_overpayment_release_and_fifo_auto_allocate(
         == 409
     )
 
+    # Reversed blocked while allocations are active
+    assert (
+        client.post(
+            f"/businesses/{biz_id}/payments/{pmt_id}/events",
+            headers=_headers(tokens),
+            json={"kind": "reversed", "occurred_on": "2026-12-06"},
+        ).status_code
+        == 409
+    )
+
     # Release frees the amount, then FIFO auto-allocate fills inv1 then inv2
     assert (
         client.post(
@@ -484,6 +494,34 @@ def test_money_vectors_l2_l4_verified_unverified_and_settle_via_summary(
         headers=_headers(tokens),
     ).json()
     assert s_l4["balance_due"] == "91406.25"
+
+    # Bounced cheque leaves invoice balance unchanged
+    chq_b = client.post(
+        f"/businesses/{biz_id}/payments",
+        headers=_headers(tokens),
+        json={
+            "buyer_id": buyer_id,
+            "mode": "cheque",
+            "amount": "5000.00",
+            "received_on": "2026-12-10",
+            "cheque_number": "CHQ-BOUNCE",
+        },
+    ).json()["id"]
+    client.post(
+        f"/businesses/{biz_id}/payments/{chq_b}/events",
+        headers=_headers(tokens),
+        json={"kind": "deposited", "occurred_on": "2026-12-11"},
+    )
+    client.post(
+        f"/businesses/{biz_id}/payments/{chq_b}/events",
+        headers=_headers(tokens),
+        json={"kind": "bounced", "occurred_on": "2026-12-12"},
+    )
+    s_l4_bounced = client.get(
+        f"/businesses/{biz_id}/invoices/{inv_l4}/summary?as_of=2027-01-04",
+        headers=_headers(tokens),
+    ).json()
+    assert s_l4_bounced["balance_due"] == "91406.25"
 
     # Voiding the adjustment restores the full balance
     assert (

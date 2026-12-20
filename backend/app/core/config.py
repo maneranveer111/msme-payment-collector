@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     MAX_BUSINESS_STORAGE_MB: int = 200
     CASH_WARN_LIMIT: int = 200000  # VERIFY: legal cash receipt limit with CA
     PAYMENT_ORDER: str = "INTEREST_FIRST"  # VERIFY: default payment allocation order
+    STATEMENT_MAX_MB: int = 2
+    STATEMENT_MAX_ROWS: int = 5000
 
     @property
     def sqlalchemy_database_url(self) -> str:

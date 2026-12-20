@@ -1,0 +1,5 @@
+Transaction Date,Particulars,Amount,Balance
+01/12/2026,Opening Credit,"10,000.00",50000.00
+04/12/2026,Vendor Payout,"-2,500.00",47500.00
+31/02/2026,BAD_DATE_ROW,100.00,47600.00
+09/12/2026,Too Many Decimals,10.123,47600.00
