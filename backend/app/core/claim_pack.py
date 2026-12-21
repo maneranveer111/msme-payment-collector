@@ -620,15 +620,17 @@ def build_claim_pack_zip(db: Session, claim: Claim) -> tuple[str, str, int, str]
         f"Evidence Manifest SHA-256: {manifest_sha256}\n\n"
         "Prepared from records entered by the supplier. Not legal advice. "
         "Check every figure before filing. The supplier files the application himself "
-        "on the MSME Samadhaan/ODR portal.\n"
+        "on the MSME ODR portal (odr.msme.gov.in).\n"
+        "The supplier files the application himself on the MSME ODR portal.\n"
         f"{rate_warn_txt}"
     ).encode("utf-8")
 
     # VERIFY against the live portal
     filing_checklist = (
-        "# MSME Samadhaan / ODR Filing Checklist\n\n"
-        "Check the live portal fields; they may change.\n\n"
-        "1. Register or log in on the MSME Samadhaan / ODR portal using your Udyam mobile/email OTP.\n"
+        "# MSME ODR portal (odr.msme.gov.in) Filing Checklist\n\n"
+        "Check the live portal fields; they may change.\n"
+        "The supplier files the application himself on the MSME ODR portal.\n\n"
+        "1. Register or log in on the MSME ODR portal (odr.msme.gov.in) using your Udyam mobile/email OTP.\n"
         "2. Enter buyer details (legal name, GSTIN, mobile number, email address).\n"
         "3. Add each invoice from `invoices.csv` with acceptance date and due date.\n"
         "4. Upload `statement_of_account.pdf` and the supporting files from `evidence/`.\n"
@@ -696,19 +698,18 @@ def build_claim_pack_zip(db: Session, claim: Claim) -> tuple[str, str, int, str]
             ]
         )
 
-    evidence_index_rows.append(
-        ["manifest_sha256", "", "", manifest_sha256, "", ""]
-    )
     evidence_index_csv = _make_csv_bytes(
         ["kind", "original_filename", "size_bytes", "sha256", "uploaded_at", "included"],
         evidence_index_rows,
     )
+    evidence_manifest_txt = f"manifest_sha256: {manifest_sha256}\n".encode("utf-8")
 
     zip_buf = io.BytesIO()
     with zipfile.ZipFile(zip_buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         for fname, content in core_files:
             zf.writestr(fname, content)
         zf.writestr("evidence_index.csv", evidence_index_csv)
+        zf.writestr("evidence_manifest.txt", evidence_manifest_txt)
         for ename, edata in evidence_entries:
             zf.writestr(ename, edata)
 

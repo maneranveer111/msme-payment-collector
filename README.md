@@ -195,3 +195,32 @@ pytest
 ```bash
 TEST_DATABASE_URL="postgresql://user:password@ep-test-branch.aws.neon.tech/neondb?sslmode=require" pytest
 ```
+
+## Run the frontend
+
+The frontend lives in `frontend/` (React + TypeScript + Vite + Tailwind CSS) and always runs on port `5173` (`strictPort: true`), talking to the backend on port `8001`.
+
+```bash
+cd frontend
+cp .env.example .env
+npm install
+npm run dev        # http://127.0.0.1:5173
+```
+
+Other frontend commands (from `frontend/`):
+- `npm run gen:api` — regenerate `src/api/schema.d.ts` from `docs/openapi.json`
+- `npm run lint` — ESLint
+- `npm run typecheck` — TypeScript strict typecheck (`tsc --noEmit`)
+- `npm run test` — Vitest + Testing Library + MSW
+- `npm run build` — production bundle (`frontend/dist/`)
+
+On Windows PowerShell you can start both backend (`8001`) and frontend (`5173`) in separate windows with `.\scripts\run-all.ps1`.
+
+### Screens built so far
+- `/login` and `/register` — email/password authentication with validation and rate-limit feedback
+- `/onboarding` — business creation (Udyam number/date, enterprise class, primary activity)
+- `/dashboard` — receivables summary, ageing buckets, last 30 days verified/unverified collections, pending cheques, open disputes, promises, limitation warnings, buyer table, expected incoming
+- `/buyers` and `/buyers/:buyerId` — paginated buyer list with debounced search, GSTIN validation, role-gated archiving, and contact details
+- `/settings` — Business profile (owner-editable), Members (owner add/remove), and Account language/logout
+- `/accept/:token` and `/unsubscribe/:token` — reserved public placeholders
+- `*` — 404 Not Found and ErrorBoundary fallback

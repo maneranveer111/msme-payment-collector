@@ -322,12 +322,20 @@ def test_claim_readiness_freeze_pack_pdf_csv_tamper_and_lifecycle(
                 "reminder_log.csv",
                 "timeline.csv",
                 "evidence_index.csv",
+                "evidence_manifest.txt",
                 "filing_checklist.md",
             ):
                 assert req in names
             readme_text = zf.read("README.txt").decode("utf-8")
             assert "Not legal advice" in readme_text
             assert "unverified" in readme_text.lower()
+            assert "The supplier files the application himself on the MSME ODR portal." in readme_text
+            assert "Samadhaan" not in readme_text
+
+            checklist_text = zf.read("filing_checklist.md").decode("utf-8")
+            assert "odr.msme.gov.in" in checklist_text
+            assert "The supplier files the application himself on the MSME ODR portal." in checklist_text
+            assert "Samadhaan" not in checklist_text
 
             pdf_text = "\n".join(
                 page.extract_text() or ""
@@ -343,9 +351,14 @@ def test_claim_readiness_freeze_pack_pdf_csv_tamper_and_lifecycle(
             ev_rows = list(
                 csv.reader(io.StringIO(zf.read("evidence_index.csv").decode("utf-8")))
             )
+            assert len(ev_rows) == 2
             assert ev_rows[1][3] == expected_doc_sha
             expected_manifest = hashlib.sha256(expected_doc_sha.encode("utf-8")).hexdigest()
-            assert ev_rows[-1][3] == expected_manifest
+            assert (
+                zf.read("evidence_manifest.txt").decode("utf-8").strip()
+                == f"manifest_sha256: {expected_manifest}"
+            )
+            assert expected_manifest in readme_text
 
         # File claim -> invoice status becomes CLAIM_FILED and planner skips it
         filed = client.post(

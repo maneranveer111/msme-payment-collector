@@ -34,3 +34,8 @@ skills-lock.json
 
 # Local file storage (dev only)
 backend/.local_storage/
+
+# Frontend
+frontend/.env
+node_modules/
+frontend/dist/
