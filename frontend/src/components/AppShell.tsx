@@ -53,8 +53,8 @@ export function AppShell() {
   const navItems = [
     { to: "/dashboard", label: t("nav.dashboard"), icon: LayoutDashboard, enabled: true },
     { to: "/buyers", label: t("nav.buyers"), icon: Users, enabled: true },
-    { to: "/invoices", label: t("nav.invoices"), icon: FileText, enabled: false },
-    { to: "/payments", label: t("nav.payments"), icon: IndianRupee, enabled: false },
+    { to: "/invoices", label: t("nav.invoices"), icon: FileText, enabled: true },
+    { to: "/payments", label: t("nav.payments"), icon: IndianRupee, enabled: true },
     { to: "/reminders", label: t("nav.reminders"), icon: Mail, enabled: false },
     { to: "/claims", label: t("nav.claims"), icon: Scale, enabled: false },
     { to: "/settings", label: t("nav.settings"), icon: Settings, enabled: true },
@@ -248,7 +248,7 @@ export function AppShell() {
 
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white grid grid-cols-3"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white grid grid-cols-5"
       >
         {navItems
           .filter((i) => i.enabled)

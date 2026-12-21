@@ -62,6 +62,16 @@ export function SettingsPage() {
     e.preventDefault();
     setProfileMsg(null);
     setProfileErr(null);
+    const emailTrim = contactEmail.trim();
+    if (emailTrim && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
+      setProfileErr(t("auth.invalidEmail"));
+      return;
+    }
+    const phoneTrim = contactPhone.trim();
+    if (phoneTrim && !/^\+?[0-9]{8,15}$/.test(phoneTrim)) {
+      setProfileErr(t("settings.invalidPhone"));
+      return;
+    }
     try {
       await updateBiz.mutateAsync({
         name,
@@ -69,8 +79,8 @@ export function SettingsPage() {
         udyam_date: udyamDate || null,
         enterprise_class: enterpriseClass as "micro" | "small" | "medium",
         activity: activity as "manufacturing" | "services" | "trading",
-        contact_email: contactEmail || null,
-        contact_phone: contactPhone || null,
+        contact_email: emailTrim || null,
+        contact_phone: phoneTrim || null,
         reminder_language: reminderLang as "en" | "hi" | "gu",
       });
       await refreshMe();
@@ -145,7 +155,7 @@ export function SettingsPage() {
             </div>
           )}
 
-          <form onSubmit={handleSaveProfile} className="space-y-4">
+          <form onSubmit={handleSaveProfile} className="space-y-4" noValidate>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
                 <label htmlFor="set-biz-name" className="block text-sm font-medium text-slate-700">

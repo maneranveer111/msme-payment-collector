@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { createQueryClient } from "./api/hooks";
@@ -11,43 +11,114 @@ import {
 } from "./auth/RouteGuards";
 import { AppShell } from "./components/AppShell";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { BuyerDetailPage } from "./pages/BuyerDetailPage";
-import { BuyersPage } from "./pages/BuyersPage";
-import { DashboardPage } from "./pages/DashboardPage";
-import { LoginPage } from "./pages/LoginPage";
-import { NotFoundPage } from "./pages/NotFoundPage";
-import { OnboardingPage } from "./pages/OnboardingPage";
-import { PlaceholderPublicPage } from "./pages/PlaceholderPublicPage";
-import { RegisterPage } from "./pages/RegisterPage";
-import { SettingsPage } from "./pages/SettingsPage";
+
+const LoginPage = lazy(() =>
+  import("./pages/LoginPage").then((m) => ({ default: m.LoginPage }))
+);
+const RegisterPage = lazy(() =>
+  import("./pages/RegisterPage").then((m) => ({ default: m.RegisterPage }))
+);
+const OnboardingPage = lazy(() =>
+  import("./pages/OnboardingPage").then((m) => ({ default: m.OnboardingPage }))
+);
+const DashboardPage = lazy(() =>
+  import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage }))
+);
+const BuyersPage = lazy(() =>
+  import("./pages/BuyersPage").then((m) => ({ default: m.BuyersPage }))
+);
+const BuyerDetailPage = lazy(() =>
+  import("./pages/BuyerDetailPage").then((m) => ({ default: m.BuyerDetailPage }))
+);
+const InvoicesPage = lazy(() =>
+  import("./pages/InvoicesPage").then((m) => ({ default: m.InvoicesPage }))
+);
+const InvoiceFormPage = lazy(() =>
+  import("./pages/InvoiceFormPage").then((m) => ({ default: m.InvoiceFormPage }))
+);
+const InvoiceDetailPage = lazy(() =>
+  import("./pages/InvoiceDetailPage").then((m) => ({
+    default: m.InvoiceDetailPage,
+  }))
+);
+const InvoiceImportPage = lazy(() =>
+  import("./pages/InvoiceImportPage").then((m) => ({
+    default: m.InvoiceImportPage,
+  }))
+);
+const PaymentsPage = lazy(() =>
+  import("./pages/PaymentsPage").then((m) => ({ default: m.PaymentsPage }))
+);
+const PaymentFormPage = lazy(() =>
+  import("./pages/PaymentFormPage").then((m) => ({ default: m.PaymentFormPage }))
+);
+const PaymentDetailPage = lazy(() =>
+  import("./pages/PaymentDetailPage").then((m) => ({
+    default: m.PaymentDetailPage,
+  }))
+);
+const PublicAcceptancePage = lazy(() =>
+  import("./pages/PublicAcceptancePage").then((m) => ({
+    default: m.PublicAcceptancePage,
+  }))
+);
+const SettingsPage = lazy(() =>
+  import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage }))
+);
+const PlaceholderPublicPage = lazy(() =>
+  import("./pages/PlaceholderPublicPage").then((m) => ({
+    default: m.PlaceholderPublicPage,
+  }))
+);
+const NotFoundPage = lazy(() =>
+  import("./pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage }))
+);
+
+function RouteFallback() {
+  return (
+    <div className="min-h-[40vh] flex items-center justify-center p-6 text-sm text-slate-600">
+      Loading...
+    </div>
+  );
+}
 
 export function AppRoutes() {
   return (
-    <Routes>
-      <Route element={<PublicAuthRoute />}>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-      </Route>
-
-      <Route path="/accept/:token" element={<PlaceholderPublicPage />} />
-      <Route path="/unsubscribe/:token" element={<PlaceholderPublicPage />} />
-
-      <Route element={<OnboardingRoute />}>
-        <Route path="/onboarding" element={<OnboardingPage />} />
-      </Route>
-
-      <Route element={<ProtectedRoute />}>
-        <Route element={<AppShell />}>
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/buyers" element={<BuyersPage />} />
-          <Route path="/buyers/:buyerId" element={<BuyerDetailPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
+        <Route element={<PublicAuthRoute />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
         </Route>
-      </Route>
 
-      <Route path="/" element={<Navigate to="/dashboard" replace />} />
-      <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+        <Route path="/accept/:token" element={<PublicAcceptancePage />} />
+        <Route path="/unsubscribe/:token" element={<PlaceholderPublicPage />} />
+
+        <Route element={<OnboardingRoute />}>
+          <Route path="/onboarding" element={<OnboardingPage />} />
+        </Route>
+
+        <Route element={<ProtectedRoute />}>
+          <Route element={<AppShell />}>
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/buyers" element={<BuyersPage />} />
+            <Route path="/buyers/:buyerId" element={<BuyerDetailPage />} />
+            <Route path="/invoices" element={<InvoicesPage />} />
+            <Route path="/invoices/new" element={<InvoiceFormPage />} />
+            <Route path="/invoices/import" element={<InvoiceImportPage />} />
+            <Route path="/invoices/:invoiceId" element={<InvoiceDetailPage />} />
+            <Route path="/invoices/:invoiceId/edit" element={<InvoiceFormPage />} />
+            <Route path="/payments" element={<PaymentsPage />} />
+            <Route path="/payments/new" element={<PaymentFormPage />} />
+            <Route path="/payments/:paymentId" element={<PaymentDetailPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+          </Route>
+        </Route>
+
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </Suspense>
   );
 }
 

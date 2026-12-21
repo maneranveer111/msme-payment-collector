@@ -158,7 +158,10 @@ export function DashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+            <Link
+              to="/payments?state=DEPOSITED"
+              className="rounded-xl border border-slate-200 bg-white p-4 space-y-2 hover:border-blue-300 block"
+            >
               <h2 className="text-sm font-semibold text-slate-900">
                 {t("dashboard.pendingCheques")}
               </h2>
@@ -168,7 +171,7 @@ export function DashboardPage() {
               <p className="text-xs text-slate-600">
                 {t("dashboard.invoiceCount", { count: data.pending_realisation.count })}
               </p>
-            </div>
+            </Link>
 
             <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
               <h2 className="text-sm font-semibold text-slate-900">

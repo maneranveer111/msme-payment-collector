@@ -14,6 +14,8 @@ import { createQueryClient } from "../api/hooks";
 import { AuthProvider } from "../auth/AuthContext";
 import i18n from "../i18n";
 import en from "../i18n/en.json";
+import gu from "../i18n/gu.json";
+import hi from "../i18n/hi.json";
 
 const server = setupServer(
   http.post(`${API_BASE_URL}/auth/refresh`, () =>
@@ -143,6 +145,45 @@ describe("i18n, accessibility, and forbidden patterns", () => {
     expect(missing).toEqual([]);
   });
 
+  it("verifies every key in en.json is present and non-empty in hi.json and gu.json", () => {
+    const collectLeafKeys = (
+      obj: Record<string, unknown>,
+      prefix = ""
+    ): string[] => {
+      const keys: string[] = [];
+      for (const [k, v] of Object.entries(obj)) {
+        const full = prefix ? `${prefix}.${k}` : k;
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          keys.push(...collectLeafKeys(v as Record<string, unknown>, full));
+        } else {
+          keys.push(full);
+        }
+      }
+      return keys;
+    };
+
+    const getVal = (obj: Record<string, unknown>, dotted: string): unknown => {
+      let cur: unknown = obj;
+      for (const p of dotted.split(".")) {
+        if (!cur || typeof cur !== "object" || !(p in cur)) return undefined;
+        cur = (cur as Record<string, unknown>)[p];
+      }
+      return cur;
+    };
+
+    const enKeys = collectLeafKeys(en as unknown as Record<string, unknown>);
+    const missingHi: string[] = [];
+    const missingGu: string[] = [];
+    for (const k of enKeys) {
+      const hv = getVal(hi as unknown as Record<string, unknown>, k);
+      if (typeof hv !== "string" || hv.trim().length === 0) missingHi.push(k);
+      const gv = getVal(gu as unknown as Record<string, unknown>, k);
+      if (typeof gv !== "string" || gv.trim().length === 0) missingGu.push(k);
+    }
+    expect(missingHi).toEqual([]);
+    expect(missingGu).toEqual([]);
+  });
+
   it("has no forbidden patterns (dangerouslySetInnerHTML, eval, parseFloat, Number() in src", () => {
     const srcDir = path.resolve(__dirname, "..");
     const files = collectFiles(srcDir);
@@ -165,7 +206,7 @@ describe("i18n, accessibility, and forbidden patterns", () => {
     expect(violations).toEqual([]);
   });
 
-  it("has accessible labels on login inputs", () => {
+  it("has accessible labels on login inputs", async () => {
     const qc = createQueryClient();
     render(
       <QueryClientProvider client={qc}>
@@ -177,7 +218,7 @@ describe("i18n, accessibility, and forbidden patterns", () => {
       </QueryClientProvider>
     );
 
-    expect(screen.getByLabelText(/Email address/i)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/Email address/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Password/i)).toBeInTheDocument();
   });
 });

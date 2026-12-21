@@ -221,6 +221,13 @@ On Windows PowerShell you can start both backend (`8001`) and frontend (`5173`) 
 - `/onboarding` — business creation (Udyam number/date, enterprise class, primary activity)
 - `/dashboard` — receivables summary, ageing buckets, last 30 days verified/unverified collections, pending cheques, open disputes, promises, limitation warnings, buyer table, expected incoming
 - `/buyers` and `/buyers/:buyerId` — paginated buyer list with debounced search, GSTIN validation, role-gated archiving, and contact details
+- `/invoices`, `/invoices/new`, `/invoices/:id/edit`, `/invoices/import` — invoice list with filters & pagination, draft creation/edit (server computes total), CSV dry-run + atomic import
+- `/invoices/:id` — tabbed invoice detail (Overview with `as_of` picker, Interest & Ledger, Acceptance events & one-time buyer links, Documents with SHA-256 & manifest, Disputes, Adjustments)
+- `/payments`, `/payments/new`, `/payments/:id` — payment list, idempotent recording (`Idempotency-Key`), cheque lifecycle actions, verification, reversal, allocations & FIFO auto-allocate, print-friendly receipt
 - `/settings` — Business profile (owner-editable), Members (owner add/remove), and Account language/logout
-- `/accept/:token` and `/unsubscribe/:token` — reserved public placeholders
+- `/accept/:token` — public, no-login buyer receipt confirmation / objection page (`noindex,nofollow`, `no-referrer`, `en`/`hi`/`gu`)
+- `/unsubscribe/:token` — reserved public placeholder
 - `*` — 404 Not Found and ErrorBoundary fallback
+
+**How the buyer acceptance page works:**
+When a supplier creates a one-time acceptance link from an invoice's Acceptance tab, the full URL (`/accept/<token>`) is shown once with Copy and WhatsApp share actions and is never persisted in browser storage or React Query cache. The buyer opens `/accept/<token>` without logging in, sees only the supplier name, invoice number, invoice date, total amount, and buyer name, and can confirm receipt or raise a written objection.
