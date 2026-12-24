@@ -10,12 +10,13 @@ import {
   useUpdateBusiness,
 } from "../api/hooks";
 import { useAuth } from "../auth/AuthContext";
+import { BankAccountsTab } from "../features/settings/BankAccountsTab";
 import {
   setAppLanguage,
   type SupportedLanguage,
 } from "../i18n";
 
-type TabKey = "profile" | "members" | "account";
+type TabKey = "profile" | "members" | "bankAccounts" | "account";
 
 export function SettingsPage() {
   const { t, i18n } = useTranslation();
@@ -120,11 +121,18 @@ export function SettingsPage() {
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2" role="tablist">
         {(
           [
-            { key: "profile", label: t("settings.tabProfile") },
-            { key: "members", label: t("settings.tabMembers") },
-            { key: "account", label: t("settings.tabAccount") },
+            { key: "profile", label: t("settings.tabProfile"), show: true },
+            { key: "members", label: t("settings.tabMembers"), show: true },
+            {
+              key: "bankAccounts",
+              label: t("settings.tabBankAccounts"),
+              show: activeRole === "owner" || activeRole === "accountant",
+            },
+            { key: "account", label: t("settings.tabAccount"), show: true },
           ] as const
-        ).map((tb) => (
+        )
+          .filter((tb) => tb.show)
+          .map((tb) => (
           <button
             key={tb.key}
             type="button"
@@ -385,6 +393,12 @@ export function SettingsPage() {
           )}
         </section>
       )}
+
+      {tab === "bankAccounts" &&
+        activeBusinessId &&
+        (activeRole === "owner" || activeRole === "accountant") && (
+          <BankAccountsTab businessId={activeBusinessId} />
+        )}
 
       {tab === "account" && (
         <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">

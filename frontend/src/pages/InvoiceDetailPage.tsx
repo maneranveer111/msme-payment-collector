@@ -20,10 +20,15 @@ import {
   type ChipTone,
 } from "../components/ui";
 import { InvoiceAcceptanceTab } from "../features/invoices/InvoiceAcceptanceTab";
+import { InvoiceAcknowledgementsTab } from "../features/invoices/InvoiceAcknowledgementsTab";
 import { InvoiceAdjustmentsTab } from "../features/invoices/InvoiceAdjustmentsTab";
 import { InvoiceDisputesTab } from "../features/invoices/InvoiceDisputesTab";
 import { InvoiceDocumentsTab } from "../features/invoices/InvoiceDocumentsTab";
 import { InvoiceInterestLedgerTab } from "../features/invoices/InvoiceInterestLedgerTab";
+import { InvoicePromisesTab } from "../features/invoices/InvoicePromisesTab";
+import { InvoiceRemindersTab } from "../features/invoices/InvoiceRemindersTab";
+import { useWriteOffInvoice } from "../api/hooks/reminders";
+import { formatMoney } from "../lib/format";
 import { invoiceStatusTone } from "./InvoicesPage";
 
 function todayIstIso(): string {
@@ -56,11 +61,15 @@ export function InvoiceDetailPage() {
   const [understandChecked, setUnderstandChecked] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const [writeOffOpen, setWriteOffOpen] = useState(false);
+  const [writeOffDate, setWriteOffDate] = useState(todayIstIso);
+  const [writeOffReason, setWriteOffReason] = useState("");
 
   const summaryQuery = useInvoiceSummary(activeBusinessId, invoiceId, asOf, true);
   const confirmInv = useConfirmInvoice(activeBusinessId, invoiceId ?? "");
   const cancelInv = useCancelInvoice(activeBusinessId, invoiceId ?? "");
   const amendInv = useAmendInvoice(activeBusinessId, invoiceId ?? "");
+  const writeOffInv = useWriteOffInvoice(activeBusinessId, invoiceId ?? "");
 
   if (summaryQuery.isLoading) {
     return (
@@ -135,6 +144,22 @@ export function InvoiceDetailPage() {
     }
   };
 
+  const handleWriteOff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!writeOffReason.trim()) return;
+    setActionErr(null);
+    try {
+      await writeOffInv.mutateAsync({
+        written_off_on: writeOffDate,
+        reason: writeOffReason.trim(),
+      });
+      setWriteOffOpen(false);
+      setWriteOffReason("");
+    } catch (err) {
+      setActionErr(err instanceof ApiError ? err.message : t("app.somethingWentWrong"));
+    }
+  };
+
   return (
     <div className="space-y-5">
       <Link
@@ -197,6 +222,18 @@ export function InvoiceDetailPage() {
               {t("invoices.recordPayment")}
             </Link>
           )}
+          {isConfirmed && isOwner && summary.status !== "SETTLED" && summary.status !== "WRITTEN_OFF" && (
+            <button
+              type="button"
+              onClick={() => {
+                setWriteOffReason("");
+                setWriteOffOpen(true);
+              }}
+              className="min-h-11 rounded-lg border border-amber-400 px-4 py-2 text-sm font-medium text-amber-800 hover:bg-amber-50"
+            >
+              {t("invoices.writeOff")}
+            </button>
+          )}
           {!isCancelled && isOwner && (
             <button
               type="button"
@@ -221,6 +258,9 @@ export function InvoiceDetailPage() {
           { key: "documents", label: t("invoices.tabDocuments") },
           { key: "disputes", label: t("invoices.tabDisputes") },
           { key: "adjustments", label: t("invoices.tabAdjustments") },
+          { key: "reminders", label: t("invoices.tabReminders") },
+          { key: "promises", label: t("invoices.tabPromises") },
+          { key: "acknowledgements", label: t("invoices.tabAcknowledgements") },
         ]}
       />
 
@@ -382,6 +422,31 @@ export function InvoiceDetailPage() {
         />
       )}
 
+      {activeTab === "reminders" && (
+        <InvoiceRemindersTab
+          businessId={activeBusinessId}
+          invoiceId={invoiceId}
+          canCreate={isConfirmed}
+        />
+      )}
+
+      {activeTab === "promises" && (
+        <InvoicePromisesTab
+          businessId={activeBusinessId}
+          invoiceId={invoiceId}
+          canCancel={canConfirmOrAmend}
+          isConfirmed={isConfirmed}
+        />
+      )}
+
+      {activeTab === "acknowledgements" && (
+        <InvoiceAcknowledgementsTab
+          businessId={activeBusinessId}
+          invoiceId={invoiceId}
+          isConfirmed={isConfirmed}
+        />
+      )}
+
       <Dialog
         open={confirmOpen}
         title={t("invoices.confirmDialogTitle")}
@@ -458,6 +523,62 @@ export function InvoiceDetailPage() {
           >
             {t("invoices.cancelInvoice")}
           </button>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={writeOffOpen}
+        title={t("invoices.writeOffConfirmTitle")}
+        onClose={() => setWriteOffOpen(false)}
+      >
+        <form onSubmit={handleWriteOff} className="space-y-3 text-sm">
+          <p className="text-slate-700">
+            {t("invoices.writeOffConfirmDesc", {
+              amount: formatMoney(summary.balance_due),
+            })}
+          </p>
+          <div>
+            <label htmlFor="wo-date" className="block text-sm font-medium mb-1">
+              {t("invoices.asOfDate")}
+            </label>
+            <input
+              id="wo-date"
+              type="date"
+              required
+              value={writeOffDate}
+              onChange={(e) => setWriteOffDate(e.target.value)}
+              className="min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="wo-reason" className="block text-sm font-medium mb-1">
+              {t("common.reason")}
+            </label>
+            <input
+              id="wo-reason"
+              type="text"
+              required
+              value={writeOffReason}
+              onChange={(e) => setWriteOffReason(e.target.value)}
+              className="min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setWriteOffOpen(false)}
+              className="min-h-11 rounded-lg border border-slate-300 px-4 py-2 text-sm"
+            >
+              {t("common.cancel")}
+            </button>
+            <button
+              type="submit"
+              disabled={writeOffInv.isPending}
+              className="min-h-11 rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white"
+            >
+              {t("invoices.writeOff")}
+            </button>
+          </div>
         </form>
       </Dialog>
     </div>

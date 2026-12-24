@@ -60,4 +60,40 @@ export type PaymentAllocationResponse = Schema["PaymentAllocationResponse"];
 export type AutoAllocateResponse = Schema["AutoAllocateResponse"];
 export type PaymentReceiptResponse = Schema["PaymentReceiptResponse"];
 
+export type BankAccountCreate = Schema["BankAccountCreate"];
+export type BankAccountUpdate = Schema["BankAccountUpdate"];
+export type BankAccountResponse = Schema["BankAccountResponse"];
+
+export type StatementPreviewResponse = Schema["StatementPreviewResponse"];
+export type StatementUploadResponse = Schema["StatementUploadResponse"];
+export type StatementRowResponse = Schema["StatementRowResponse"];
+export type StatementRowListResponse = Schema["StatementRowListResponse"];
+export type StatementDecisionResponse = Schema["StatementDecisionResponse"];
+
+export type ReminderPreviewRequest = Schema["ReminderPreviewRequest"];
+export type ReminderPreviewResponse = Schema["ReminderPreviewResponse"];
+export type ReminderCreateManualRequest = Schema["ReminderCreateManualRequest"];
+export type ReminderEditRequest = Schema["ReminderEditRequest"];
+export type ReminderResponse = Schema["ReminderResponse"];
+export type ReminderListResponse = Schema["ReminderListResponse"];
+
+export type PromiseCreateRequest = Schema["PromiseCreateRequest"];
+export type PromiseResponse = Schema["PromiseResponse"];
+
+export type AcknowledgementCreate = Schema["AcknowledgementCreate"];
+export type AcknowledgementResponse = Schema["AcknowledgementResponse"];
+
+export type WriteOffCreate = Schema["WriteOffCreate"];
+export type WriteOffResponse = Schema["WriteOffResponse"];
+
+export type ClaimReadinessRequest = Schema["ClaimReadinessRequest"];
+export type ClaimReadinessResponse = Schema["ClaimReadinessResponse"];
+export type ClaimCreateRequest = Schema["ClaimCreateRequest"];
+export type ClaimResponse = Schema["ClaimResponse"];
+export type ClaimListResponse = Schema["ClaimListResponse"];
+export type ClaimFiledRequest = Schema["ClaimFiledRequest"];
+export type ClaimEventCreate = Schema["ClaimEventCreate"];
+export type ClaimEventResponse = Schema["ClaimEventResponse"];
+export type ClaimCloseRequest = Schema["ClaimCloseRequest"];
+
 export type Role = "owner" | "staff" | "accountant";

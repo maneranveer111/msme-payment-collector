@@ -35,7 +35,7 @@ function limitationBadgeClasses(status: string): string {
 
 export function DashboardPage() {
   const { t } = useTranslation();
-  const { activeBusinessId } = useAuth();
+  const { activeBusinessId, activeRole } = useAuth();
   const dash = useDashboard(activeBusinessId);
 
   if (dash.isLoading) {
@@ -241,7 +241,14 @@ export function DashboardPage() {
                   <tbody className="divide-y divide-slate-100">
                     {data.limitation_warnings.map((w) => (
                       <tr key={w.invoice_id}>
-                        <td className="py-2 pr-3 font-medium">{w.invoice_number}</td>
+                        <td className="py-2 pr-3 font-medium">
+                          <Link
+                            to={`/invoices/${w.invoice_id}`}
+                            className="text-blue-700 hover:underline"
+                          >
+                            {w.invoice_number}
+                          </Link>
+                        </td>
                         <td className="py-2 pr-3">{w.buyer_name}</td>
                         <td className="py-2 pr-3">{formatMoney(w.balance_due)}</td>
                         <td className="py-2 pr-3">
@@ -256,6 +263,16 @@ export function DashboardPage() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            )}
+            {activeRole !== "staff" && (
+              <div className="pt-2">
+                <Link
+                  to="/claims"
+                  className="inline-flex min-h-11 items-center text-xs font-medium text-blue-700 hover:underline"
+                >
+                  {t("claims.title")} →
+                </Link>
               </div>
             )}
           </section>

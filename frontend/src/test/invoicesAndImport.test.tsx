@@ -212,6 +212,7 @@ describe("Invoices, detail tabs, documents, disputes, acceptance link, and CSV i
     renderApp(["/invoices"]);
     expect((await screen.findAllByText("INV-2026-001")).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("₹1,00,000.00").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Showing 1–1 of 1/i)).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText(/All statuses/i), "OVERDUE");
     await waitFor(() =>
@@ -260,6 +261,8 @@ describe("Invoices, detail tabs, documents, disputes, acceptance link, and CSV i
     expect(waLink.getAttribute("href")).toContain("https://wa.me/?text=");
     await user.click(screen.getByRole("button", { name: /^Close$/i }));
     expect(screen.queryByText(/\/accept\/tok-abc-123/)).not.toBeInTheDocument();
+    expect(JSON.stringify(localStorage)).not.toContain("tok-abc-123");
+    expect(JSON.stringify(sessionStorage)).not.toContain("tok-abc-123");
 
     // Revoke needs confirmation
     await user.click(screen.getByRole("button", { name: /Revoke links/i }));
@@ -285,10 +288,17 @@ describe("Invoices, detail tabs, documents, disputes, acceptance link, and CSV i
     const { unmount } = renderApp(["/invoices/inv-1"], "staff");
     expect(await screen.findByText("INV-2026-001")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Confirm invoice/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Cancel invoice/i })).not.toBeInTheDocument();
     unmount();
 
+    const accView = renderApp(["/invoices/inv-1"], "accountant");
+    expect(await screen.findByRole("button", { name: /Confirm invoice/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Cancel invoice/i })).not.toBeInTheDocument();
+    accView.unmount();
+
     renderApp(["/invoices/inv-1"], "owner");
-    await user.click(await screen.findByRole("button", { name: /Confirm invoice/i }));
+    expect(await screen.findByRole("button", { name: /Cancel invoice/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Confirm invoice/i }));
     const confirmBtn = screen.getAllByRole("button", { name: /Confirm invoice/i }).pop()!;
     expect(confirmBtn).toBeDisabled();
     await user.click(screen.getByLabelText(/I understand/i));
@@ -377,5 +387,88 @@ describe("Invoices, detail tabs, documents, disputes, acceptance link, and CSV i
     await user.click(await screen.findByRole("button", { name: /Check file/i }));
     expect(await screen.findByText(/<script>alert\(1\)<\/script> bad buyer/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Import valid drafts/i })).toBeDisabled();
+
+    // Changing selected file resets dry-run and keeps Import disabled
+    const csvFile2 = new File(["invoice_number\nINV-2\n"], "inv2.csv", { type: "text/csv" });
+    fireEvent.change(csvInput, { target: { files: [csvFile2] } });
+    expect(screen.getByRole("button", { name: /Import valid drafts/i })).toBeDisabled();
+  });
+
+  it("disputes and adjustments: create/resolve/void flows, role gating, and 409 messages", async () => {
+    server.use(
+      http.get(`${API_BASE_URL}/businesses/b1/invoices/inv-1/summary`, () =>
+        HttpResponse.json({
+          ...baseSummary,
+          invoice: { ...baseInvoice, confirmed_at: "2026-12-20T00:00:00Z", status: "OVERDUE" },
+          status: "OVERDUE",
+        })
+      ),
+      http.get(`${API_BASE_URL}/businesses/b1/invoices/inv-1/disputes`, () =>
+        HttpResponse.json([
+          {
+            id: "disp-1",
+            business_id: "b1",
+            invoice_id: "inv-1",
+            opened_on: "2026-12-20",
+            source: "buyer_objection",
+            disputed_amount: "10000.00",
+            reason: "Damaged goods",
+            status: "open",
+            resolved_on: null,
+            resolution: null,
+            resolution_note: null,
+            acceptance_event_id: null,
+            created_by: "u1",
+            created_at: "2026-12-20T00:00:00Z",
+            updated_at: "2026-12-20T00:00:00Z",
+          },
+        ])
+      ),
+      http.post(`${API_BASE_URL}/businesses/b1/invoices/inv-1/disputes`, () =>
+        HttpResponse.json({ detail: "Disputed sum exceeds invoice total" }, { status: 409 })
+      ),
+      http.get(`${API_BASE_URL}/businesses/b1/invoices/inv-1/adjustments`, () =>
+        HttpResponse.json([
+          {
+            id: "adj-1",
+            business_id: "b1",
+            invoice_id: "inv-1",
+            kind: "tds",
+            amount: "2000.00",
+            effective_on: "2026-12-20",
+            reason: "TDS 2%",
+            reference: null,
+            voided: false,
+            void_reason: null,
+            created_by: "u1",
+            created_at: "2026-12-20T00:00:00Z",
+          },
+        ])
+      ),
+      http.post(`${API_BASE_URL}/businesses/b1/invoices/inv-1/adjustments`, () =>
+        HttpResponse.json({ detail: "Adjustment exceeds max allowed 5000.00" }, { status: 409 })
+      )
+    );
+
+    const user = userEvent.setup();
+    const staffView = renderApp(["/invoices/inv-1"], "staff");
+    await user.click(await screen.findByRole("tab", { name: /Disputes/i }));
+    expect(await screen.findByText("from buyer objection")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Resolve dispute/i })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/^Date$/i), { target: { value: "2026-12-20" } });
+    await user.type(screen.getByLabelText(/^Amount$/i), "99999.00");
+    await user.type(screen.getByLabelText(/^Reason$/i), "Too much");
+    await user.click(screen.getByRole("button", { name: /Raise dispute/i }));
+    expect(await screen.findByText(/Disputed sum exceeds invoice total/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: /Adjustments/i }));
+    expect(await screen.findByText("TDS 2%")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Void adjustment/i })).not.toBeInTheDocument();
+    staffView.unmount();
+
+    renderApp(["/invoices/inv-1"], "owner");
+    await user.click(await screen.findByRole("tab", { name: /Adjustments/i }));
+    expect(await screen.findByRole("button", { name: /Void adjustment/i })).toBeInTheDocument();
   });
 });

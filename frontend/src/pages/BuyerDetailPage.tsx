@@ -2,16 +2,23 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 
+import { ApiError } from "../api/client";
 import { useBuyer } from "../api/hooks";
+import { useBuyerOptIn } from "../api/hooks/reminders";
 import { useAuth } from "../auth/AuthContext";
+import { Dialog, ErrorNotice } from "../components/ui";
 import { BuyerFormDialog } from "../features/buyers/BuyerFormDialog";
 
 export function BuyerDetailPage() {
   const { t } = useTranslation();
   const { buyerId } = useParams();
-  const { activeBusinessId } = useAuth();
+  const { activeBusinessId, activeRole } = useAuth();
   const buyerQuery = useBuyer(activeBusinessId, buyerId);
+  const optInMut = useBuyerOptIn(activeBusinessId, buyerId ?? "");
   const [editOpen, setEditOpen] = useState(false);
+  const [optInOpen, setOptInOpen] = useState(false);
+  const [optInNote, setOptInNote] = useState("");
+  const [optInErr, setOptInErr] = useState<string | null>(null);
 
   if (buyerQuery.isLoading) {
     return (
@@ -60,13 +67,29 @@ export function BuyerDetailPage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setEditOpen(true)}
-          className="min-h-11 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
-        >
-          {t("buyers.editBuyer")}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {buyer.reminders_opted_out &&
+            (activeRole === "owner" || activeRole === "accountant") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOptInErr(null);
+                  setOptInNote("");
+                  setOptInOpen(true);
+                }}
+                className="min-h-11 rounded-lg border border-amber-400 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900 hover:bg-amber-100"
+              >
+                {t("buyers.optBackIn")}
+              </button>
+            )}
+          <button
+            type="button"
+            onClick={() => setEditOpen(true)}
+            className="min-h-11 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+          >
+            {t("buyers.editBuyer")}
+          </button>
+        </div>
       </div>
 
       <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
@@ -118,6 +141,60 @@ export function BuyerDetailPage() {
           onClose={() => setEditOpen(false)}
         />
       )}
+
+      <Dialog
+        open={optInOpen}
+        title={t("buyers.optBackIn")}
+        onClose={() => setOptInOpen(false)}
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!optInNote.trim()) return;
+            setOptInErr(null);
+            try {
+              await optInMut.mutateAsync(optInNote.trim());
+              setOptInOpen(false);
+            } catch (err) {
+              setOptInErr(
+                err instanceof ApiError ? err.message : t("app.somethingWentWrong")
+              );
+            }
+          }}
+          className="space-y-3 text-sm"
+        >
+          <ErrorNotice message={optInErr} />
+          <div>
+            <label htmlFor="buyer-opt-in-note" className="block text-sm font-medium mb-1">
+              {t("buyers.optBackInNote")}
+            </label>
+            <input
+              id="buyer-opt-in-note"
+              type="text"
+              required
+              value={optInNote}
+              onChange={(e) => setOptInNote(e.target.value)}
+              className="min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setOptInOpen(false)}
+              className="min-h-11 rounded-lg border border-slate-300 px-4 py-2 text-sm"
+            >
+              {t("common.cancel")}
+            </button>
+            <button
+              type="submit"
+              disabled={optInMut.isPending}
+              className="min-h-11 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white"
+            >
+              {t("common.save")}
+            </button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }

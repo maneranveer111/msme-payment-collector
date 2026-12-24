@@ -154,6 +154,40 @@ describe("Public acceptance page and payments screens", () => {
       </QueryClientProvider>
     );
     expect(await screen.findByText(/link is not valid or has expired/i)).toBeInTheDocument();
+
+    // Objection reason length validation + 429 rate limit
+    server.use(
+      http.get(`${API_BASE_URL}/public/acceptance/obj-tok`, () =>
+        HttpResponse.json({
+          business_name: "Ramesh Eng",
+          invoice_number: "INV-002",
+          invoice_date: "2026-10-20",
+          total_amount: "50000.00",
+          buyer_name: "ABC Industries",
+        })
+      ),
+      http.post(`${API_BASE_URL}/public/acceptance/obj-tok/object`, () =>
+        HttpResponse.json({ detail: "Rate limit" }, { status: 429 })
+      )
+    );
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={["/accept/obj-tok"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>
+    );
+    await user.click(await screen.findByRole("button", { name: /Raise an objection/i }));
+    await user.type(screen.getByLabelText(/Your name/i), "Buyer Rep");
+    await user.type(screen.getByLabelText(/Reason for objection/i), "abc");
+    await user.click(screen.getByRole("button", { name: /Submit objection/i }));
+    expect(await screen.findByText(/5–2000 characters/i)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Reason for objection/i), " damaged items");
+    await user.click(screen.getByRole("button", { name: /Submit objection/i }));
+    expect(await screen.findByText(/Too many requests, try again later/i)).toBeInTheDocument();
   });
 
   it("payment form sends consistent Idempotency-Key across retries and displays warnings", async () => {
@@ -222,12 +256,19 @@ describe("Public acceptance page and payments screens", () => {
     );
 
     const user = userEvent.setup();
-    renderApp(["/payments/new"]);
+    const firstForm = renderApp(["/payments/new"]);
 
     const buyerSelect = await screen.findByLabelText(/^Buyer$/i);
     await waitFor(() => expect(buyerSelect.querySelectorAll("option").length).toBeGreaterThan(1));
     await user.selectOptions(buyerSelect, "buy-1");
+
+    // Cheque fields appear only when cheque mode is selected
+    expect(screen.queryByLabelText(/Cheque number/i)).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText(/Mode/i), "cheque");
+    expect(screen.getByLabelText(/Cheque number/i)).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText(/Mode/i), "cash");
+    expect(screen.queryByLabelText(/Cheque number/i)).not.toBeInTheDocument();
+
     await user.type(screen.getByLabelText(/Amount/i), "250000.00");
     fireEvent.change(screen.getByLabelText(/Received on/i), { target: { value: "2026-12-20" } });
 
@@ -241,6 +282,19 @@ describe("Public acceptance page and payments screens", () => {
     expect(seenKeys.length).toBe(2);
     expect(seenKeys[0]).toBe(seenKeys[1]);
     expect(seenKeys[0]).not.toBe("");
+    firstForm.unmount();
+
+    // New form instance gets a different Idempotency-Key
+    renderApp(["/payments/new"]);
+    const buyerSelect2 = await screen.findByLabelText(/^Buyer$/i);
+    await waitFor(() => expect(buyerSelect2.querySelectorAll("option").length).toBeGreaterThan(1));
+    await user.selectOptions(buyerSelect2, "buy-1");
+    await user.selectOptions(screen.getByLabelText(/Mode/i), "cash");
+    await user.type(screen.getByLabelText(/Amount/i), "1000.00");
+    fireEvent.change(screen.getByLabelText(/Received on/i), { target: { value: "2026-12-20" } });
+    await user.click(screen.getByRole("button", { name: /Record payment/i }));
+    await waitFor(() => expect(seenKeys.length).toBe(3));
+    expect(seenKeys[2]).not.toBe(seenKeys[0]);
   });
 
   it("payment detail gates cheque actions, staff restrictions, allocate 409, and receipt", async () => {

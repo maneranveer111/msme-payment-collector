@@ -108,6 +108,77 @@ const server = setupServer(
         created_at: "2026-12-20T00:00:00Z",
       },
     ])
+  ),
+  http.get(`${API_BASE_URL}/businesses/:bizId/bank-accounts`, () => HttpResponse.json([])),
+  http.get(`${API_BASE_URL}/businesses/:bizId/statements`, () => HttpResponse.json([])),
+  http.get(`${API_BASE_URL}/businesses/:bizId/reminders`, () =>
+    HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })
+  ),
+  http.get(`${API_BASE_URL}/businesses/:bizId/reminders/:remId`, () =>
+    HttpResponse.json({
+      id: "rem-1",
+      business_id: "b1",
+      invoice_id: "inv-1",
+      buyer_id: "buy-1",
+      step: "OVERDUE_1",
+      tone: "POLITE",
+      language: "en",
+      channel: "email",
+      status: "draft",
+      subject: "S",
+      body_text: "B",
+      body_html: null,
+      amount_due: "100.00",
+      as_of: "2026-12-20",
+      promise_id: null,
+      recipient: "a@b.com",
+      approved_by: null,
+      approved_at: null,
+      sent_at: null,
+      owner_confirmed_sent_at: null,
+      proof_document_id: null,
+      send_attempts: 0,
+      last_error: null,
+      provider_message_id: null,
+      created_by: "u1",
+      created_at: "2026-12-20T00:00:00Z",
+      updated_at: "2026-12-20T00:00:00Z",
+      events: [],
+    })
+  ),
+  http.get(`${API_BASE_URL}/reminders/template-review`, () =>
+    HttpResponse.json({ en: true, hi: false, gu: false })
+  ),
+  http.get(`${API_BASE_URL}/businesses/:bizId/claims`, () =>
+    HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })
+  ),
+  http.get(`${API_BASE_URL}/businesses/:bizId/claims/:claimId`, () =>
+    HttpResponse.json({
+      id: "cl-1",
+      business_id: "b1",
+      buyer_id: "buy-1",
+      status: "draft",
+      as_of: "2026-12-20",
+      snapshot: {},
+      pack_storage_key: null,
+      pack_sha256: null,
+      pack_size_bytes: null,
+      pack_generated_at: null,
+      manifest_sha256: null,
+      generation_error: null,
+      filed_on: null,
+      portal_reference: null,
+      council_name: null,
+      closed_on: null,
+      closed_reason: null,
+      created_by: "u1",
+      created_at: "2026-12-20T00:00:00Z",
+      updated_at: "2026-12-20T00:00:00Z",
+      events: [],
+    })
+  ),
+  http.get(`${API_BASE_URL}/public/unsubscribe/:token`, () =>
+    HttpResponse.json({ business_name: "Ramesh Eng", buyer_name: "Alpha Traders" })
   )
 );
 
@@ -455,6 +526,14 @@ describe("Prompt 10 gap closure tests", () => {
       "/invoices/import",
       "/payments",
       "/payments/new",
+      "/statements",
+      "/reminders",
+      "/reminders/rem-1",
+      "/claims",
+      "/claims/new",
+      "/claims/cl-1",
+      "/notifications",
+      "/unsubscribe/tok-1",
       "/settings",
       "/does-not-exist",
     ]) {

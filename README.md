@@ -220,14 +220,24 @@ On Windows PowerShell you can start both backend (`8001`) and frontend (`5173`) 
 - `/login` and `/register` — email/password authentication with validation and rate-limit feedback
 - `/onboarding` — business creation (Udyam number/date, enterprise class, primary activity)
 - `/dashboard` — receivables summary, ageing buckets, last 30 days verified/unverified collections, pending cheques, open disputes, promises, limitation warnings, buyer table, expected incoming
-- `/buyers` and `/buyers/:buyerId` — paginated buyer list with debounced search, GSTIN validation, role-gated archiving, and contact details
+- `/buyers` and `/buyers/:buyerId` — paginated buyer list with debounced search, GSTIN validation, role-gated archiving, contact details, and reminder opt-back-in (`owner`/`accountant`)
 - `/invoices`, `/invoices/new`, `/invoices/:id/edit`, `/invoices/import` — invoice list with filters & pagination, draft creation/edit (server computes total), CSV dry-run + atomic import
-- `/invoices/:id` — tabbed invoice detail (Overview with `as_of` picker, Interest & Ledger, Acceptance events & one-time buyer links, Documents with SHA-256 & manifest, Disputes, Adjustments)
+- `/invoices/:id` — tabbed invoice detail (Overview with `as_of` picker, Interest & Ledger, Acceptance events & one-time buyer links, Documents with SHA-256 & manifest, Disputes, Adjustments, Reminders, Promises, Acknowledgements, and owner-only Write-off)
 - `/payments`, `/payments/new`, `/payments/:id` — payment list, idempotent recording (`Idempotency-Key`), cheque lifecycle actions, verification, reversal, allocations & FIFO auto-allocate, print-friendly receipt
-- `/settings` — Business profile (owner-editable), Members (owner add/remove), and Account language/logout
+- `/statements` — bank statement CSV preview/import, row matching without auto-select, payment creation, ignore/unignore, file purge, and owner-only unmatched narration redaction (`owner`/`accountant` only; `staff` sees No Access)
+- `/reminders` and `/reminders/:id` — reminder drafts list, daily draft generation, unreviewed `hi`/`gu` template banner, masked recipients, plain-text message editing, approve/regenerate/cancel, email queue polling, and manual WhatsApp send confirmation
+- `/claims`, `/claims/new`, and `/claims/:id` — MSME ODR claim list, 4-step readiness wizard, ZIP pack generation polling, authenticated download, filed/event tracking, and close (`owner`/`accountant` only; `staff` sees No Access)
+- `/notifications` — full notifications page with unread filter and mark-read actions
+- `/settings` — Business profile (owner-editable), Members (owner add/remove), Bank accounts (4-digit last-4 only; `owner`/`accountant`), and Account language/logout
 - `/accept/:token` — public, no-login buyer receipt confirmation / objection page (`noindex,nofollow`, `no-referrer`, `en`/`hi`/`gu`)
-- `/unsubscribe/:token` — reserved public placeholder
+- `/unsubscribe/:token` — public, no-login buyer reminder opt-out page (`noindex,nofollow`, `no-referrer`, `en`/`hi`/`gu`)
 - `*` — 404 Not Found and ErrorBoundary fallback
 
-**How the buyer acceptance page works:**
-When a supplier creates a one-time acceptance link from an invoice's Acceptance tab, the full URL (`/accept/<token>`) is shown once with Copy and WhatsApp share actions and is never persisted in browser storage or React Query cache. The buyer opens `/accept/<token>` without logging in, sees only the supplier name, invoice number, invoice date, total amount, and buyer name, and can confirm receipt or raise a written objection.
+**Mistaken statement matches:**
+A mistaken statement match is fixed by reversing the payment from its payment detail page (`/payments/:id`), after releasing any active allocations.
+
+**How the buyer acceptance and unsubscribe pages work:**
+When a supplier creates a one-time acceptance link from an invoice's Acceptance tab, the full URL (`/accept/<token>`) is shown once with Copy and WhatsApp share actions and is never persisted in browser storage or React Query cache. The buyer opens `/accept/<token>` without logging in, sees only the supplier name, invoice number, invoice date, total amount, and buyer name, and can confirm receipt or raise a written objection. Similarly, `/unsubscribe/:token` allows a buyer to stop automated reminders from that supplier without logging in while preserving the supplier's legal rights.
+
+**PWA and service worker caching:**
+The frontend is configured as a progressive web app (`vite-plugin-pwa`, `registerType: "prompt"`). Built static assets (`js`, `css`, `html`, `ico`, `png`, `svg`, `webmanifest`) are precached, while all API routes (`/auth/`, `/businesses/`, `/public/`, `/me`, `/notifications`, `/reminders/`) and cross-origin requests strictly use `NetworkOnly` so authenticated or financial data is never cached by the service worker.

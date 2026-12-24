@@ -65,9 +65,34 @@ const PublicAcceptancePage = lazy(() =>
 const SettingsPage = lazy(() =>
   import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage }))
 );
-const PlaceholderPublicPage = lazy(() =>
-  import("./pages/PlaceholderPublicPage").then((m) => ({
-    default: m.PlaceholderPublicPage,
+const StatementsPage = lazy(() =>
+  import("./pages/StatementsPage").then((m) => ({ default: m.StatementsPage }))
+);
+const RemindersPage = lazy(() =>
+  import("./pages/RemindersPage").then((m) => ({ default: m.RemindersPage }))
+);
+const ReminderDetailPage = lazy(() =>
+  import("./pages/ReminderDetailPage").then((m) => ({
+    default: m.ReminderDetailPage,
+  }))
+);
+const ClaimsPage = lazy(() =>
+  import("./pages/ClaimsPage").then((m) => ({ default: m.ClaimsPage }))
+);
+const NewClaimPage = lazy(() =>
+  import("./pages/NewClaimPage").then((m) => ({ default: m.NewClaimPage }))
+);
+const ClaimDetailPage = lazy(() =>
+  import("./pages/ClaimDetailPage").then((m) => ({ default: m.ClaimDetailPage }))
+);
+const NotificationsPage = lazy(() =>
+  import("./pages/NotificationsPage").then((m) => ({
+    default: m.NotificationsPage,
+  }))
+);
+const PublicUnsubscribePage = lazy(() =>
+  import("./pages/PublicUnsubscribePage").then((m) => ({
+    default: m.PublicUnsubscribePage,
   }))
 );
 const NotFoundPage = lazy(() =>
@@ -92,7 +117,7 @@ export function AppRoutes() {
         </Route>
 
         <Route path="/accept/:token" element={<PublicAcceptancePage />} />
-        <Route path="/unsubscribe/:token" element={<PlaceholderPublicPage />} />
+        <Route path="/unsubscribe/:token" element={<PublicUnsubscribePage />} />
 
         <Route element={<OnboardingRoute />}>
           <Route path="/onboarding" element={<OnboardingPage />} />
@@ -111,6 +136,13 @@ export function AppRoutes() {
             <Route path="/payments" element={<PaymentsPage />} />
             <Route path="/payments/new" element={<PaymentFormPage />} />
             <Route path="/payments/:paymentId" element={<PaymentDetailPage />} />
+            <Route path="/statements" element={<StatementsPage />} />
+            <Route path="/reminders" element={<RemindersPage />} />
+            <Route path="/reminders/:reminderId" element={<ReminderDetailPage />} />
+            <Route path="/claims" element={<ClaimsPage />} />
+            <Route path="/claims/new" element={<NewClaimPage />} />
+            <Route path="/claims/:claimId" element={<ClaimDetailPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
         </Route>
