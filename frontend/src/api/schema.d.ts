@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update My Preferences */
+        patch: operations["update_my_preferences_me_preferences_patch"];
+        trace?: never;
+    };
     "/businesses": {
         parameters: {
             query?: never;
@@ -2943,6 +2960,11 @@ export interface components {
             /** Full Name */
             full_name: string;
             /**
+             * Digest Enabled
+             * @default true
+             */
+            digest_enabled: boolean;
+            /**
              * Created At
              * Format: date-time
              */
@@ -3274,6 +3296,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** PreferencesUpdateRequest */
+        PreferencesUpdateRequest: {
+            /** Digest Enabled */
+            digest_enabled: boolean;
         };
         /** PreviewRowSchema */
         PreviewRowSchema: {
@@ -4007,6 +4034,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+        };
+    };
+    update_my_preferences_me_preferences_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferencesUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

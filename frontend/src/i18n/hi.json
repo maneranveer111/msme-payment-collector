@@ -193,6 +193,8 @@
     "removeMember": "हटाएं",
     "accountTitle": "खाता प्राथमिकताएं",
     "signedInAs": "{{email}} के रूप में साइन इन",
+    "dailyDigestLabel": "दैनिक सारांश ईमेल",
+    "dailyDigestSaved": "ईमेल प्राथमिकता अपडेट की गई।",
     "bankAccountsTitle": "बैंक खाते",
     "addBankAccount": "बैंक खाता जोड़ें",
     "accountLabel": "खाता नाम",

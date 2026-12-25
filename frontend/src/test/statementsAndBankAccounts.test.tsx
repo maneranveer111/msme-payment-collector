@@ -121,7 +121,7 @@ const server = setupServer(
           upload_id: "up-1",
           row_no: 1,
           txn_date: "2026-12-20",
-          narration: "NEFT/ALPHA/<script>alert(1)</script>",
+          narration: "NEFT/ALPHA/<b>x</b>/<script>alert(1)</script>",
           debit: "0.00",
           credit: "50000.00",
           balance: null,
@@ -231,8 +231,12 @@ describe("Bank accounts and statements", () => {
     await user.click(screen.getByRole("button", { name: /^Save$/i }));
     expect(createdPayload).toBeNull();
 
-    await user.clear(screen.getByLabelText(/Last 4 digits/i));
-    await user.type(screen.getByLabelText(/Last 4 digits/i), "9876");
+    const last4Input = screen.getByLabelText(/Last 4 digits/i);
+    await user.clear(last4Input);
+    await user.type(last4Input, "12345");
+    expect(last4Input).toHaveValue("1234");
+    await user.clear(last4Input);
+    await user.type(last4Input, "9876");
     await user.click(screen.getByRole("button", { name: /^Save$/i }));
 
     await waitFor(() => {
@@ -277,6 +281,66 @@ describe("Bank accounts and statements", () => {
       ),
       http.post(`${API_BASE_URL}/businesses/b1/statements/import`, () =>
         HttpResponse.json(
+          { detail: "This statement file was already imported." },
+          { status: 409 }
+        )
+      ),
+      http.post(`${API_BASE_URL}/businesses/b1/statement-rows/row-1/match`, () => {
+        return HttpResponse.json(
+          { detail: "Amount mismatch with selected payment." },
+          { status: 409 }
+        );
+      }),
+      http.get(`${API_BASE_URL}/businesses/b1/statements/up-2/rows`, () =>
+        HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })
+      )
+    );
+
+    const user = userEvent.setup();
+    renderApp(["/statements"]);
+
+    expect(
+      await screen.findByText(/Only credits you match become part of your records/i)
+    ).toBeInTheDocument();
+
+    await user.selectOptions(
+      await screen.findByLabelText(/Select bank account/i),
+      "ba-1"
+    );
+
+    // Import disabled until preview of same file
+    const csvFile = new File(["Date,Credit\n2026-12-20,50000.00"], "jan.csv", {
+      type: "text/csv",
+    });
+    const fileInput = screen.getByLabelText(/Choose CSV statement/i);
+    await user.upload(fileInput, csvFile);
+    expect(screen.getByRole("button", { name: /Import statement/i })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: /Preview/i }));
+    expect(await screen.findByText(/Sample warning/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Import statement/i })).toBeEnabled();
+
+    // Changing file disables Import again until re-previewed
+    const csvFile2 = new File(["Date,Credit\n2026-12-21,1000.00"], "feb.csv", {
+      type: "text/csv",
+    });
+    await user.upload(fileInput, csvFile2);
+    expect(screen.getByRole("button", { name: /Import statement/i })).toBeDisabled();
+
+    await user.upload(fileInput, csvFile);
+    await user.click(screen.getByRole("button", { name: /Preview/i }));
+    await screen.findByText(/Sample warning/i);
+
+    // 409 same file already imported
+    await user.click(screen.getByRole("button", { name: /Import statement/i }));
+    expect(
+      await screen.findByText(/This statement file was already imported/i)
+    ).toBeInTheDocument();
+
+    // Now allow import to succeed
+    server.use(
+      http.post(`${API_BASE_URL}/businesses/b1/statements/import`, () =>
+        HttpResponse.json(
           {
             id: "up-2",
             business_id: "b1",
@@ -296,54 +360,85 @@ describe("Bank accounts and statements", () => {
           },
           { status: 201 }
         )
-      ),
-      http.post(`${API_BASE_URL}/businesses/b1/statement-rows/row-1/match`, () => {
-        matchedId = "pay-1";
-        return HttpResponse.json({ status: "matched" });
-      }),
-      http.get(`${API_BASE_URL}/businesses/b1/statements/up-2/rows`, () =>
-        HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })
       )
     );
-
-    const user = userEvent.setup();
-    renderApp(["/statements"]);
-
-    expect(
-      await screen.findByText(/Only credits you match become part of your records/i)
-    ).toBeInTheDocument();
-
-    await user.selectOptions(
-      await screen.findByLabelText(/Select bank account/i),
-      "ba-1"
-    );
-
-    // Preview then Import
-    const csvFile = new File(["Date,Credit\n2026-12-20,50000.00"], "jan.csv", {
-      type: "text/csv",
-    });
-    const fileInput = screen.getByLabelText(/Choose CSV statement/i);
-    await user.upload(fileInput, csvFile);
-    await user.click(screen.getByRole("button", { name: /Preview/i }));
-    expect(await screen.findByText(/Sample warning/i)).toBeInTheDocument();
-
     await user.click(screen.getByRole("button", { name: /Import statement/i }));
     expect(await screen.findByText(/Imported: 1 new, 0 duplicate, 0 warnings/i)).toBeInTheDocument();
 
-    // Select upload and verify rows, plain-text XSS, ambiguous warning, debit row
+    // Select upload and verify rows, plain-text XSS + <b>x</b>, ambiguous warning, debit row
     await user.click(screen.getByRole("button", { name: /dec\.csv/i }));
-    expect(await screen.findByText(/<script>alert\(1\)<\/script>/i)).toBeInTheDocument();
+    const narrationEl = await screen.findByText(/<script>alert\(1\)<\/script>/i);
+    expect(narrationEl).toBeInTheDocument();
+    expect(narrationEl.querySelector("b")).toBeNull();
     expect(screen.getByText(/not applicable/i)).toBeInTheDocument();
     expect(screen.getAllByText(/AMBIGUOUS/i).length).toBeGreaterThan(0);
     expect(
       screen.getByText(/Two payments look the same: check before matching/i)
     ).toBeInTheDocument();
 
-    // Explicit click required to match
+    // Explicit click required to match -> first test 409 amount mismatch
     const matchButtons = screen.getAllByRole("button", { name: /Match this payment/i });
     expect(matchedId).toBeNull();
     await user.click(matchButtons[0]!);
     await user.click(await screen.findByRole("button", { name: /^Confirm$/i }));
+    expect(await screen.findByText(/Amount mismatch with selected payment/i)).toBeInTheDocument();
+
+    // Now test successful match
+    server.use(
+      http.post(`${API_BASE_URL}/businesses/b1/statement-rows/row-1/match`, () => {
+        matchedId = "pay-1";
+        return HttpResponse.json({ status: "matched" });
+      })
+    );
+    await user.click(screen.getAllByRole("button", { name: /Match this payment/i })[0]!);
+    await user.click(await screen.findByRole("button", { name: /^Confirm$/i }));
     await waitFor(() => expect(matchedId).toBe("pay-1"));
+  });
+
+  it("requires reason for purge and gates redact unmatched to owner with confirmation", async () => {
+    setStoredRefreshToken("rt-stmt-ops");
+    let purged = false;
+    let redacted = false;
+    server.use(
+      http.delete(`${API_BASE_URL}/businesses/b1/statements/up-1/file`, () => {
+        purged = true;
+        return HttpResponse.json({ status: "purged" });
+      }),
+      http.post(`${API_BASE_URL}/businesses/b1/statements/up-1/redact-unmatched`, () => {
+        redacted = true;
+        return HttpResponse.json({ status: "redacted" });
+      })
+    );
+
+    const user = userEvent.setup();
+    const { unmount } = renderApp(["/statements"]);
+
+    await user.click(await screen.findByRole("button", { name: /dec\.csv/i }));
+    await user.click(await screen.findByRole("button", { name: /Delete the stored file/i }));
+    // Submit without reason does not call API
+    const purgeSubmitBtns = screen.getAllByRole("button", { name: /Delete the stored file/i });
+    await user.click(purgeSubmitBtns[purgeSubmitBtns.length - 1]!);
+    expect(purged).toBe(false);
+
+    await user.type(screen.getByLabelText(/Reason/i), "Cleanup");
+    await user.click(purgeSubmitBtns[purgeSubmitBtns.length - 1]!);
+    await waitFor(() => expect(purged).toBe(true));
+
+    // Owner sees redact unmatched + strong confirmation
+    await user.click(screen.getByRole("button", { name: /Remove unmatched transactions' text/i }));
+    expect(
+      await screen.findByText(/permanently replaced with \[removed\]/i)
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Confirm$/i }));
+    await waitFor(() => expect(redacted).toBe(true));
+
+    // Accountant does not see redact unmatched
+    unmount();
+    currentRole = "accountant";
+    renderApp(["/statements"]);
+    await user.click(await screen.findByRole("button", { name: /dec\.csv/i }));
+    expect(
+      screen.queryByRole("button", { name: /Remove unmatched transactions' text/i })
+    ).not.toBeInTheDocument();
   });
 });

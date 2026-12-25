@@ -193,6 +193,8 @@
     "removeMember": "દૂર કરો",
     "accountTitle": "ખાતાની પસંદગીઓ",
     "signedInAs": "{{email}} તરીકે સાઇન ઇન",
+    "dailyDigestLabel": "દૈનિક સારાંશ ઇમેઇલ",
+    "dailyDigestSaved": "ઇમેઇલ પસંદગી અપડેટ થઈ.",
     "bankAccountsTitle": "બેંક ખાતા",
     "addBankAccount": "બેંક ખાતું ઉમેરો",
     "accountLabel": "ખાતાનું નામ",

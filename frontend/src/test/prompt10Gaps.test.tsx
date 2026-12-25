@@ -410,7 +410,7 @@ describe("Prompt 10 gap closure tests", () => {
     renderApp(["/dashboard"]);
 
     const switcher = await screen.findByLabelText(/Active business/i);
-    expect(requestedDashBizIds).toContain("b1");
+    await waitFor(() => expect(requestedDashBizIds).toContain("b1"));
 
     await user.selectOptions(switcher, "b2");
     await waitFor(() => expect(requestedDashBizIds).toContain("b2"));
@@ -478,6 +478,41 @@ describe("Prompt 10 gap closure tests", () => {
     expect(await screen.findByText("owner@example.com")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Add member/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Remove/i })).not.toBeInTheDocument();
+
+    // Account tab: Daily summary email switch wired to PATCH /me/preferences
+    let digestEnabled = true;
+    server.use(
+      http.get(`${API_BASE_URL}/me`, () =>
+        HttpResponse.json({
+          id: "u1",
+          email: "owner@example.com",
+          full_name: "Owner",
+          digest_enabled: digestEnabled,
+          created_at: "2026-12-20T00:00:00Z",
+          memberships: [{ business_id: "b1", business_name: "Ramesh Eng", role: "owner" }],
+        })
+      ),
+      http.patch(`${API_BASE_URL}/me/preferences`, async ({ request }) => {
+        const body = (await request.json()) as { digest_enabled: boolean };
+        digestEnabled = body.digest_enabled;
+        return HttpResponse.json({
+          id: "u1",
+          email: "owner@example.com",
+          full_name: "Owner",
+          digest_enabled: digestEnabled,
+          created_at: "2026-12-20T00:00:00Z",
+          memberships: [{ business_id: "b1", business_name: "Ramesh Eng", role: "owner" }],
+        });
+      })
+    );
+    await user.click(screen.getByRole("tab", { name: /^Account$/i }));
+    const digestSwitch = await screen.findByRole("switch", {
+      name: /Daily summary email/i,
+    });
+    expect(digestSwitch).toBeChecked();
+    await user.click(digestSwitch);
+    await waitFor(() => expect(digestEnabled).toBe(false));
+    expect(await screen.findByText(/Email preference updated/i)).toBeInTheDocument();
   });
 
   it("persists language choice in localStorage and shows unreviewed banner for hi/gu", async () => {

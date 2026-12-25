@@ -28,6 +28,7 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = ""
     APP_ENV: str = "development"
+    APP_BASE_URL: str = "http://localhost:5173"
     TICK_SECRET: str = ""
     DB_CONNECT_TIMEOUT: int = 10
     JWT_SECRET: str = ""
@@ -78,3 +79,46 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def validate_production_settings(settings: Settings | None = None) -> None:
+    """Fail fast on startup if APP_ENV=production has unsafe or missing configuration.
+
+    Never includes secret values in error messages.
+    """
+    cfg = settings or get_settings()
+    if cfg.APP_ENV.strip().lower() != "production":
+        return
+
+    errors: list[str] = []
+
+    if not cfg.DATABASE_URL.strip():
+        errors.append("DATABASE_URL must be set in production")
+
+    if len(cfg.JWT_SECRET.strip()) < 32:
+        errors.append("JWT_SECRET must be set and at least 32 characters in production")
+
+    if len(cfg.TICK_SECRET.strip()) < 32:
+        errors.append("TICK_SECRET must be set and at least 32 characters in production")
+
+    origins = cfg.cors_origins_list
+    if not origins:
+        errors.append("CORS_ORIGINS must not be empty in production")
+    else:
+        for orig in origins:
+            low = orig.lower()
+            if orig == "*" or "localhost" in low or "127.0.0.1" in low:
+                errors.append(
+                    "CORS_ORIGINS must not contain '*', localhost, or 127.0.0.1 in production"
+                )
+                break
+
+    if cfg.STORAGE_BACKEND.strip().lower() == "local":
+        errors.append("STORAGE_BACKEND cannot be 'local' in production")
+
+    base_low = cfg.APP_BASE_URL.strip().lower()
+    if not base_low or "localhost" in base_low or "127.0.0.1" in base_low:
+        errors.append("APP_BASE_URL must be a public non-localhost URL in production")
+
+    if errors:
+        raise RuntimeError("Invalid production configuration: " + "; ".join(errors))

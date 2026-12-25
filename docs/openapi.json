@@ -188,6 +188,52 @@
         ]
       }
     },
+    "/me/preferences": {
+      "patch": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Update My Preferences",
+        "operationId": "update_my_preferences_me_preferences_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferencesUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/businesses": {
       "get": {
         "tags": [
@@ -10738,6 +10784,11 @@
             "type": "string",
             "title": "Full Name"
           },
+          "digest_enabled": {
+            "type": "boolean",
+            "title": "Digest Enabled",
+            "default": true
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -11608,6 +11659,19 @@
           "created_at"
         ],
         "title": "PaymentResponse"
+      },
+      "PreferencesUpdateRequest": {
+        "properties": {
+          "digest_enabled": {
+            "type": "boolean",
+            "title": "Digest Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "digest_enabled"
+        ],
+        "title": "PreferencesUpdateRequest"
       },
       "PreviewRowSchema": {
         "properties": {

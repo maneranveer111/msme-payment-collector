@@ -58,5 +58,10 @@ class MeResponse(BaseModel):
     id: uuid.UUID
     email: str
     full_name: str
+    digest_enabled: bool = True
     created_at: datetime
     memberships: list[MembershipSummary]
+
+
+class PreferencesUpdateRequest(BaseModel):
+    digest_enabled: bool

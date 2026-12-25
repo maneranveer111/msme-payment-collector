@@ -132,11 +132,12 @@ export function ClaimDetailPage() {
 
   const snap = claim.snapshot ?? {};
   const hasUnverifiedRates = Boolean(snap.has_unverified_rates || snap.unverified_rates);
+  const isOwner = activeRole === "owner";
   const canGenerate = claim.status === "draft" || claim.status === "failed";
   const canDownload = Boolean(claim.pack_storage_key);
-  const canMarkFiled = claim.status === "ready";
+  const canMarkFiled = isOwner && claim.status === "ready";
   const canAddEvent = claim.status === "filed";
-  const canClose = claim.status !== "closed";
+  const canClose = isOwner && claim.status !== "closed";
 
   const handleGenerate = async () => {
     setErrMsg(null);

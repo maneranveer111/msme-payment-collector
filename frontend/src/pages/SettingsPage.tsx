@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ApiError } from "../api/client";
+import { ApiError, apiRequest } from "../api/client";
 import {
   useAddMember,
   useBusiness,
@@ -43,6 +43,9 @@ export function SettingsPage() {
 
   const [newMemberEmail, setNewMemberEmail] = useState("");
   const [newMemberRole, setNewMemberRole] = useState<"staff" | "accountant">("staff");
+  const [digestSaving, setDigestSaving] = useState(false);
+  const [digestMsg, setDigestMsg] = useState<string | null>(null);
+  const [digestErr, setDigestErr] = useState<string | null>(null);
   const [memberErr, setMemberErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -409,6 +412,49 @@ export function SettingsPage() {
             <p className="text-sm text-slate-700">
               {t("settings.signedInAs", { email: user.email })}
             </p>
+          )}
+          {digestMsg && (
+            <p role="status" className="text-xs text-emerald-700">
+              {digestMsg}
+            </p>
+          )}
+          {digestErr && (
+            <p role="alert" className="text-xs text-red-700">
+              {digestErr}
+            </p>
+          )}
+          {user && (
+            <label className="flex items-center gap-3 min-h-11 cursor-pointer text-sm text-slate-800">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={user.digest_enabled ?? true}
+                disabled={digestSaving}
+                onChange={async (e) => {
+                  setDigestSaving(true);
+                  setDigestMsg(null);
+                  setDigestErr(null);
+                  try {
+                    await apiRequest("/me/preferences", {
+                      method: "PATCH",
+                      body: { digest_enabled: e.target.checked },
+                    });
+                    await refreshMe();
+                    setDigestMsg(t("settings.dailyDigestSaved"));
+                  } catch (err) {
+                    setDigestErr(
+                      err instanceof ApiError
+                        ? err.message
+                        : t("app.somethingWentWrong")
+                    );
+                  } finally {
+                    setDigestSaving(false);
+                  }
+                }}
+                className="h-5 w-5 rounded border-slate-300"
+              />
+              <span>{t("settings.dailyDigestLabel")}</span>
+            </label>
           )}
           <div className="max-w-xs space-y-1">
             <label htmlFor="account-lang" className="block text-sm font-medium text-slate-700">

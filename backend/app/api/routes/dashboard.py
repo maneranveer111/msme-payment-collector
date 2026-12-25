@@ -62,12 +62,19 @@ def get_business_dashboard(
     ctx: BusinessContext = Depends(require_role("owner", "staff", "accountant")),
     db: Session = Depends(get_db),
 ) -> DashboardResponse:
+    return compute_business_dashboard(db, ctx.business.id, as_of=as_of)
+
+
+def compute_business_dashboard(
+    db: Session,
+    biz_id: uuid.UUID,
+    as_of: date | None = None,
+) -> DashboardResponse:
     effective_as_of = as_of or today_ist()
     settings = get_settings()
     includes_gst = settings.INTEREST_INCLUDES_GST
     partial_method = PartialPeriodMethod(settings.PARTIAL_PERIOD_METHOD)
     payment_order = PaymentOrder(settings.PAYMENT_ORDER)
-    biz_id = ctx.business.id
 
     # Bulk load all relevant tables for this business (<= 25 SQL statements total)
     invoices = list(

@@ -193,6 +193,8 @@
     "removeMember": "Remove",
     "accountTitle": "Account preferences",
     "signedInAs": "Signed in as {{email}}",
+    "dailyDigestLabel": "Daily summary email",
+    "dailyDigestSaved": "Email preference updated.",
     "bankAccountsTitle": "Bank accounts",
     "addBankAccount": "Add bank account",
     "accountLabel": "Account label",

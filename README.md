@@ -174,6 +174,39 @@ Free-tier web services sleep or restart at any time, so background work uses a P
 - **Monitor 2**: calls `POST /internal/tick` with the `X-Tick-Secret: <TICK_SECRET>` header once a day at 09:00 IST.
 - **Do NOT call `POST /internal/tick` every few minutes** because that keeps Neon awake and uses up the free compute hours.
 - When `APP_ENV=production` (`SCHEDULER_ENABLED` defaults to true only in production), the in-process scheduler keeps an in-memory `next_run` time and touches the database only once per IST day at or after `DAILY_RUN_HOUR_IST` (default `9`, with catch-up if missed), when a job is enqueued by an API call in that process (after a 2-second delay), or at a failed job's known retry `run_after` time.
+- **Rate limits (# VERIFY):** Login and public-link rate limits are best-effort (in-memory, per process, reset on restart; behind Render's proxy, client IP comes from `--proxy-headers`).
+
+### Production checklist
+Set these environment variables on Render (names only; never commit values):
+- `APP_ENV=production`
+- `DATABASE_URL`
+- `JWT_SECRET` (at least 32 characters)
+- `TICK_SECRET` (at least 32 characters)
+- `CORS_ORIGINS` (comma-separated, no `*`, no `localhost` or `127.0.0.1`)
+- `APP_BASE_URL` (public frontend URL, no `localhost`)
+- `STORAGE_BACKEND=s3` with `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`
+- `EMAIL_PROVIDER=resend` with `RESEND_API_KEY` and `EMAIL_FROM`
+- `PYTHON_VERSION`
+
+### Updating RBI bank rates
+Run from `backend/` with the virtual environment active:
+
+```powershell
+# List all rates and verification status
+python scripts/interest_rates.py list
+
+# Add a new RBI Bank Rate (creates an audit row in interest_rate_changes)
+python scripts/interest_rates.py add --date 2027-02-01 --bank-rate 6.00 --source "RBI press release 01 Feb 2027" --verified
+
+# Mark a seeded rate as verified
+python scripts/interest_rates.py verify --date 2026-12-04 --source "RBI press release 04 Dec 2026"
+
+# Mark all unverified rows verified after checking RBI notifications
+python scripts/interest_rates.py verify-all --confirm-checked-against-rbi
+
+# Correct an existing rate (requires a note; existing claim snapshots stay frozen)
+python scripts/interest_rates.py correct --date 2026-12-04 --bank-rate 6.25 --note "Corrected rate"
+```
 
 ### 4. Run tests
 

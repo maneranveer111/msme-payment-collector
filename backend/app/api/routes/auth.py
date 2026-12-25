@@ -25,6 +25,7 @@ from app.schemas.auth import (
     LoginRequest,
     MembershipSummary,
     MeResponse,
+    PreferencesUpdateRequest,
     RefreshRequest,
     RegisterRequest,
     TokenResponse,
@@ -209,6 +210,20 @@ def me(
         id=current_user.id,
         email=current_user.email,
         full_name=current_user.full_name,
+        digest_enabled=current_user.digest_enabled,
         created_at=current_user.created_at,
         memberships=memberships,
     )
+
+
+@router.patch("/me/preferences", response_model=MeResponse)
+def update_my_preferences(
+    payload: PreferencesUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MeResponse:
+    # Note: audit_log requires business_id (NOT NULL), so user-level preference updates skip audit_log.
+    current_user.digest_enabled = payload.digest_enabled
+    db.commit()
+    db.refresh(current_user)
+    return me(current_user=current_user, db=db)

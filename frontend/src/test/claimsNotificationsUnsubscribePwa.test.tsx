@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { AppRoutes } from "../App";
 import { API_BASE_URL, setStoredRefreshToken } from "../api/client";
@@ -75,6 +75,11 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
   currentRole = "owner";
+  vi.useRealTimers();
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    value: "visible",
+  });
 });
 afterAll(() => server.close());
 
@@ -252,6 +257,188 @@ describe("Claims, notifications, public unsubscribe, and PWA config", () => {
     await user.click(screen.getByRole("button", { name: /Create claim/i }));
     await waitFor(() => expect(createdClaim).toBe(true));
     expect(await screen.findByText(/unverified/i)).toBeInTheDocument();
+    expect(screen.getByText(/MSME ODR portal \(odr\.msme\.gov\.in\)/i)).toBeInTheDocument();
+  });
+
+  it("blocks wizard on readiness blocker and checks claim detail polling, download auth, and owner-only filed/close", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setStoredRefreshToken("rt-claim-detail");
+    let claimFetchCount = 0;
+    let downloadAuthHeader: string | null = null;
+    let claimStatus = "generating";
+
+    server.use(
+      http.get(`${API_BASE_URL}/businesses/b1/buyers`, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "buy-1",
+              business_id: "b1",
+              name: "Alpha Traders",
+              gstin: null,
+              ap_email: "ap@alpha.com",
+              ap_phone: null,
+              purchasing_contact_name: null,
+              purchasing_email: null,
+              purchasing_phone: null,
+              relationship_sensitive: false,
+              buyer_type: "company",
+              reminders_opted_out: false,
+              opted_out_at: null,
+              notes: null,
+              created_at: "2026-12-20T00:00:00Z",
+              updated_at: "2026-12-20T00:00:00Z",
+              archived_at: null,
+            },
+          ],
+          total: 1,
+          limit: 100,
+          offset: 0,
+        })
+      ),
+      http.get(`${API_BASE_URL}/businesses/b1/invoices`, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "inv-1",
+              business_id: "b1",
+              buyer_id: "buy-1",
+              invoice_number: "INV-001",
+              invoice_date: "2026-10-01",
+              financial_year: "2026-27",
+              po_number: null,
+              po_date: null,
+              contract_date: null,
+              supply_date: "2026-10-01",
+              delivery_date: "2026-10-01",
+              activity: "manufacturing",
+              taxable_value: "100000.00",
+              gst_amount: "0.00",
+              total_amount: "100000.00",
+              has_written_agreement: false,
+              agreed_days: null,
+              notes: null,
+              supersedes_invoice_id: null,
+              confirmed_at: "2026-10-02T00:00:00Z",
+              confirmed_by: "u1",
+              cancelled_at: null,
+              cancelled_reason: null,
+              created_by: "u1",
+              created_at: "2026-10-01T00:00:00Z",
+              updated_at: "2026-10-02T00:00:00Z",
+            },
+          ],
+          total: 1,
+          limit: 100,
+          offset: 0,
+        })
+      ),
+      http.post(`${API_BASE_URL}/businesses/b1/claims/readiness`, () =>
+        HttpResponse.json({
+          can_proceed: false,
+          as_of: "2026-12-20",
+          invoices: [
+            {
+              invoice_id: "inv-1",
+              invoice_number: "INV-001",
+              blockers: ["Invoice is not overdue"],
+              warnings: [],
+            },
+          ],
+        })
+      ),
+      http.get(`${API_BASE_URL}/businesses/b1/claims/cl-2`, () => {
+        claimFetchCount += 1;
+        return HttpResponse.json({
+          id: "cl-2",
+          business_id: "b1",
+          buyer_id: "buy-1",
+          status: claimStatus,
+          as_of: "2026-12-20",
+          snapshot: {},
+          pack_storage_key: claimStatus === "ready" ? "claims/cl-2.zip" : null,
+          pack_sha256: null,
+          pack_size_bytes: null,
+          pack_generated_at: null,
+          manifest_sha256: null,
+          generation_error: null,
+          filed_on: null,
+          portal_reference: null,
+          council_name: null,
+          closed_on: null,
+          closed_reason: null,
+          created_by: "u1",
+          created_at: "2026-12-20T00:00:00Z",
+          updated_at: "2026-12-20T00:00:00Z",
+          events: [],
+        });
+      }),
+      http.get(`${API_BASE_URL}/businesses/b1/claims/cl-2/download`, ({ request }) => {
+        downloadAuthHeader = request.headers.get("Authorization");
+        return new HttpResponse(new Blob(["zip"]), { status: 200 });
+      })
+    );
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { unmount } = renderApp(["/claims/new"]);
+    await screen.findByRole("option", { name: "Alpha Traders" });
+    await user.selectOptions(screen.getByLabelText(/Buyer/i), "buy-1");
+    await user.click(screen.getByRole("button", { name: /Next/i }));
+    await user.click(await screen.findByLabelText(/INV-001/i));
+    await user.click(screen.getByRole("button", { name: /Next/i }));
+    expect(await screen.findByText(/Invoice is not overdue/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Next/i })).toBeDisabled();
+    unmount();
+
+    // Claim detail polling stops when hidden and after 3 minutes
+    const d1 = renderApp(["/claims/cl-2"]);
+    expect(await screen.findByText(/Building the pack/i)).toBeInTheDocument();
+    const initialFetches = claimFetchCount;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(claimFetchCount).toBeGreaterThan(initialFetches);
+
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    const hiddenCount = claimFetchCount;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12000);
+    });
+    expect(claimFetchCount).toBe(hiddenCount);
+
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "visible",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(185_000);
+    });
+    const at3Min = claimFetchCount;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12_000);
+    });
+    expect(claimFetchCount).toBe(at3Min);
+    d1.unmount();
+
+    // Download sends Authorization header; accountant cannot Mark as filed or Close claim
+    claimStatus = "ready";
+    currentRole = "accountant";
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:mock");
+    URL.revokeObjectURL = vi.fn();
+    renderApp(["/claims/cl-2"]);
+    await user.click(await screen.findByRole("button", { name: /Download pack/i }));
+    await waitFor(() => expect(downloadAuthHeader).toBe("Bearer jwt-token"));
+    expect(screen.queryByRole("button", { name: /Mark as filed/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Close claim/i })).not.toBeInTheDocument();
+    URL.createObjectURL = origCreateObjectUrl;
+    URL.revokeObjectURL = origRevokeObjectUrl;
   });
 
   it("renders /notifications page with unread filter", async () => {
@@ -310,24 +497,61 @@ describe("Claims, notifications, public unsubscribe, and PWA config", () => {
 
     renderApp(["/unsubscribe/tok-bad"]);
     expect(await screen.findByText(/This link is not valid/i)).toBeInTheDocument();
+
+    server.use(
+      http.get(`${API_BASE_URL}/public/unsubscribe/tok-429`, () =>
+        HttpResponse.json({ detail: "Rate limit" }, { status: 429 })
+      )
+    );
+    renderApp(["/unsubscribe/tok-429"]);
+    expect(await screen.findByText(/Too many requests, try again later/i)).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: /Mobile navigation/i })).not.toBeInTheDocument();
   });
 
-  it("configures PWA with prompt update and NetworkOnly for all API paths", () => {
-    const viteCfg = fs.readFileSync(
-      path.resolve(process.cwd(), "vite.config.ts"),
-      "utf-8"
-    );
-    expect(viteCfg).toContain('registerType: "prompt"');
-    expect(viteCfg).toContain('handler: "NetworkOnly"');
-    for (const prefix of [
-      "/auth/",
+  it("shows offline banner on offline event and Install app button after beforeinstallprompt", async () => {
+    setStoredRefreshToken("rt-pwa-ui");
+    renderApp(["/notifications"]);
+    expect(await screen.findByText(/Limitation warning/i)).toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    expect(await screen.findByText(/You are offline/i)).toBeInTheDocument();
+
+    expect(screen.queryByRole("button", { name: /Install app/i })).not.toBeInTheDocument();
+    act(() => {
+      const evt = new Event("beforeinstallprompt") as Event & {
+        prompt: () => Promise<void>;
+        userChoice: Promise<{ outcome: string }>;
+      };
+      evt.prompt = async () => {};
+      evt.userChoice = Promise.resolve({ outcome: "accepted" });
+      window.dispatchEvent(evt);
+    });
+    expect(await screen.findByRole("button", { name: /Install app/i })).toBeInTheDocument();
+  });
+
+  it("verifies built dist/sw.js uses NetworkOnly for API routes, NavigationRoute for app shell, and precaches no API paths", () => {
+    const swPath = path.resolve(process.cwd(), "dist/sw.js");
+    const sw = fs.readFileSync(swPath, "utf-8");
+    expect(sw).toContain("NetworkOnly");
+    expect(sw).not.toContain("NetworkFirst");
+    expect(sw).not.toContain("CacheFirst");
+    expect(sw).not.toContain("StaleWhileRevalidate");
+    expect(sw).toContain("NavigationRoute");
+    expect(sw).toContain('createHandlerBoundToURL("index.html")');
+
+    const precacheMatch = /precacheAndRoute\(\[(.*?)\]/s.exec(sw);
+    expect(precacheMatch).not.toBeNull();
+    const precacheStr = precacheMatch![1]!;
+    for (const forbidden of [
       "/businesses/",
+      "/auth/",
       "/public/",
-      "/me",
-      "/notifications",
-      "/reminders/",
+      "/accept/",
+      "/unsubscribe/",
     ]) {
-      expect(viteCfg).toContain(prefix);
+      expect(precacheStr).not.toContain(forbidden);
     }
   });
 });

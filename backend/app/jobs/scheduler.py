@@ -9,7 +9,9 @@ from app.core.config import get_settings
 from app.core.invoice_helpers import IST
 from app.jobs.runner import enqueue, process_due_jobs
 from app.models.business import Business
+from app.models.membership import Membership
 from app.models.reminder import SchedulerState
+from app.models.user import User
 
 logger = logging.getLogger("msme.scheduler")
 
@@ -68,6 +70,26 @@ def schedule_due_work(
         dedupe_key=f"housekeeping:{day_str}",
     )
     scheduled += 1
+
+    digest_targets = session.execute(
+        select(Membership.business_id, Membership.user_id)
+        .join(User, User.id == Membership.user_id)
+        .where(
+            Membership.role.in_(("owner", "accountant")),
+            User.digest_enabled.is_(True),
+        )
+    ).all()
+    for bid, uid in digest_targets:
+        bid_str = str(bid)
+        uid_str = str(uid)
+        enqueue(
+            session,
+            "send_daily_digest",
+            {"business_id": bid_str, "user_id": uid_str, "day": day_str},
+            business_id=bid,
+            dedupe_key=f"digest:{bid_str}:{uid_str}:{day_str}",
+        )
+        scheduled += 1
 
     state = session.execute(
         select(SchedulerState).where(SchedulerState.name == "daily_tick")

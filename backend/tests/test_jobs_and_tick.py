@@ -141,12 +141,24 @@ def test_internal_tick_secret_idempotency_catchup_and_health(
             "elapsed_ms",
         }
 
+        # Drain any remaining queued jobs from t1 if > max_jobs (25) were queued
+        while body["remaining_queued"] > 0:
+            drain = client.post(
+                "/internal/tick", headers={"X-Tick-Secret": "super-secret-tick-test"}
+            )
+            assert drain.status_code == 200
+            body = drain.json()
+
+        job_count_before = db_session.execute(text("SELECT count(*) FROM jobs")).scalar_one()
+
         # Second tick same IST day creates no duplicate jobs
         t2 = client.post(
             "/internal/tick", headers={"X-Tick-Secret": "super-secret-tick-test"}
         )
         assert t2.status_code == 200
         assert t2.json()["processed"] == 0
+        job_count_after = db_session.execute(text("SELECT count(*) FROM jobs")).scalar_one()
+        assert job_count_after == job_count_before
 
         # /health still works without DB
         assert client.get("/health").status_code == 200

@@ -22,6 +22,7 @@ from app.core.payment_helpers import (
     derive_payment_status,
     invoice_write_off_and_claim_flags,
 )
+from app.domain.digest import render_digest_email
 from app.domain.lifecycle import derive_status
 from app.domain.limitation import LimitationStatus, compute_limitation
 from app.domain.reminders import (
@@ -35,10 +36,12 @@ from app.domain.reminders import (
 from app.domain.templates import Channel, Language, ReminderParams, render_reminder
 from app.jobs.runner import register_handler
 from app.models.acceptance import AcceptanceToken
+from app.models.audit_log import AuditLog
 from app.models.business import Business
 from app.models.buyer import Buyer
 from app.models.claim import Claim, ClaimEvent, DebtAcknowledgement
 from app.models.invoice import Invoice
+from app.models.membership import Membership
 from app.models.payment import Payment, PaymentAllocation, PaymentEvent
 from app.models.refresh_token import RefreshToken
 from app.models.reminder import (
@@ -49,6 +52,7 @@ from app.models.reminder import (
     Reminder,
     ReminderEvent,
 )
+from app.models.user import User
 from app.core.invoice_helpers import IST
 
 # Optional override for tests (FastAPI dependency override style)
@@ -717,6 +721,193 @@ def handle_build_claim_pack(db: Session, payload: dict[str, Any]) -> dict[str, A
     return {"status": "ready", "size_bytes": size_bytes}
 
 
+def handle_send_daily_digest(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
+    from app.api.routes.dashboard import compute_business_dashboard
+
+    business_id = uuid.UUID(payload["business_id"])
+    user_id = uuid.UUID(payload["user_id"])
+    day_str = payload["day"]
+    day = date.fromisoformat(day_str)
+
+    user = db.execute(select(User).where(User.id == user_id)).scalar_one_or_none()
+    if user is None or not user.digest_enabled or "@" not in user.email:
+        return {"skipped": "user_disabled"}
+
+    membership = db.execute(
+        select(Membership).where(
+            Membership.business_id == business_id,
+            Membership.user_id == user_id,
+            Membership.role.in_(("owner", "accountant")),
+        )
+    ).scalar_one_or_none()
+    if membership is None:
+        return {"skipped": "not_owner_or_accountant"}
+
+    business = db.execute(
+        select(Business).where(Business.id == business_id)
+    ).scalar_one_or_none()
+    if business is None:
+        return {"skipped": "business_not_found"}
+
+    already = db.execute(
+        select(AuditLog.id).where(
+            AuditLog.business_id == business_id,
+            AuditLog.action == "digest.sent",
+            AuditLog.entity_type == "user",
+            AuditLog.entity_id == str(user_id),
+            AuditLog.payload["day"].astext == day_str,
+        )
+    ).scalar_one_or_none()
+    if already is not None:
+        return {"skipped": "already_sent"}
+
+    dash = compute_business_dashboard(db, business_id, as_of=day)
+
+    reminder_drafts = int(
+        db.execute(
+            select(func.count(Reminder.id)).where(
+                Reminder.business_id == business_id,
+                Reminder.status == "draft",
+            )
+        ).scalar_one()
+    )
+    overdue_count = sum(
+        b.count for b in dash.ageing_buckets if b.bucket != "NOT_DUE"
+    )
+    overdue_amount = dash.totals.overdue_amount
+    missed_promises = dash.missed_promises
+    promises_due_7 = dash.promises_due_next_7_days
+    limitation_warn_count = sum(
+        1
+        for w in dash.limitation_warnings
+        if w.status in ("WARN_90", "WARN_30", "EXPIRED")
+    )
+
+    cheque_pmts = (
+        db.execute(
+            select(Payment).where(
+                Payment.business_id == business_id,
+                Payment.mode == "cheque",
+            )
+        )
+        .scalars()
+        .all()
+    )
+    pending_cheques_gt_7d = 0
+    if cheque_pmts:
+        c_pids = [p.id for p in cheque_pmts]
+        cevs: dict[uuid.UUID, list[PaymentEvent]] = {}
+        for ev in (
+            db.execute(
+                select(PaymentEvent).where(
+                    PaymentEvent.business_id == business_id,
+                    PaymentEvent.payment_id.in_(c_pids),
+                )
+            )
+            .scalars()
+            .all()
+        ):
+            cevs.setdefault(ev.payment_id, []).append(ev)
+        for pmt in cheque_pmts:
+            info = derive_payment_status(pmt, cevs.get(pmt.id, []))
+            if info.state in (
+                DerivedPaymentState.RECEIVED,
+                DerivedPaymentState.DEPOSITED,
+            ):
+                ref_date = (
+                    pmt.deposited_on or pmt.received_on or pmt.cheque_date or day
+                )
+                if (day - ref_date).days > 7:
+                    pending_cheques_gt_7d += 1
+
+    attention_count = (
+        reminder_drafts
+        + overdue_count
+        + missed_promises
+        + promises_due_7
+        + limitation_warn_count
+        + pending_cheques_gt_7d
+    )
+    if attention_count == 0:
+        return {"skipped": "nothing_to_report"}
+
+    settings = get_settings()
+    today_date = today_ist()
+    ist_start = datetime(
+        today_date.year, today_date.month, today_date.day, tzinfo=IST
+    )
+    ist_end = ist_start + timedelta(days=1)
+    sent_today = db.execute(
+        select(func.count(EmailOutboxLog.id)).where(
+            EmailOutboxLog.status == "sent",
+            EmailOutboxLog.created_at >= ist_start,
+            EmailOutboxLog.created_at < ist_end,
+        )
+    ).scalar_one()
+    if int(sent_today) >= settings.EMAIL_DAILY_CAP:
+        next_9am = ist_end + timedelta(hours=9)
+        raise _RescheduleToNextDay(next_9am)
+
+    dashboard_url = f"{settings.APP_BASE_URL.rstrip('/')}/dashboard"
+    subject, body = render_digest_email(
+        business_name=business.name,
+        language=business.reminder_language,
+        attention_count=attention_count,
+        reminder_drafts=reminder_drafts,
+        overdue_count=overdue_count,
+        overdue_amount=overdue_amount,
+        missed_promises=missed_promises,
+        promises_due_7=promises_due_7,
+        limitation_warn_count=limitation_warn_count,
+        pending_cheques_gt_7d=pending_cheques_gt_7d,
+        dashboard_url=dashboard_url,
+    )
+
+    domain_only = user.email.split("@", 1)[1].lower()
+    provider = _get_provider()
+    try:
+        res = provider.send(
+            to=user.email,
+            subject=subject,
+            text=body,
+            html=None,
+            from_display_name=f"{business.name} via MSME Payment Collector",
+        )
+    except (EmailSendError, Exception) as exc:
+        db.add(
+            EmailOutboxLog(
+                business_id=business_id,
+                reminder_id=None,
+                to_domain=domain_only,
+                status="failed",
+                error=str(exc)[:300],
+            )
+        )
+        db.commit()
+        raise
+
+    db.add(
+        EmailOutboxLog(
+            business_id=business_id,
+            reminder_id=None,
+            to_domain=domain_only,
+            status="sent",
+            provider_message_id=res.message_id,
+        )
+    )
+    write_audit(
+        db,
+        business_id=business_id,
+        actor_user_id=None,
+        action="digest.sent",
+        entity_type="user",
+        entity_id=user_id,
+        payload={"day": day_str},
+    )
+    db.flush()
+    return {"sent": True, "message_id": res.message_id}
+
+
 def register_all_handlers() -> None:
     register_handler("generate_reminders", handle_generate_reminders)
     register_handler("send_reminder_email", handle_send_reminder_email)
@@ -724,3 +915,4 @@ def register_all_handlers() -> None:
     register_handler("limitation_watch", handle_limitation_watch)
     register_handler("housekeeping", handle_housekeeping)
     register_handler("build_claim_pack", handle_build_claim_pack)
+    register_handler("send_daily_digest", handle_send_daily_digest)

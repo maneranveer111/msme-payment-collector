@@ -6,7 +6,7 @@ from app.models.claim import Claim, ClaimEvent, ClaimInvoice, DebtAcknowledgemen
 from app.models.dispute import Dispute
 from app.models.document import Document
 from app.models.import_batch import ImportBatch
-from app.models.interest_rate import InterestRate
+from app.models.interest_rate import InterestRate, InterestRateChange
 from app.models.invoice import Invoice
 from app.models.membership import Membership
 from app.models.payment import (
@@ -49,6 +49,7 @@ __all__ = [
     "EmailOutboxLog",
     "ImportBatch",
     "InterestRate",
+    "InterestRateChange",
     "Invoice",
     "Job",
     "Membership",
