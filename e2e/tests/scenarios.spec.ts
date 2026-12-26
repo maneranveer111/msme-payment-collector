@@ -624,7 +624,15 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
   test("S10: PWA service worker caching and offline behaviour", async ({ browser }) => {
     const pwaCtx = await browser.newContext({ serviceWorkers: "allow" });
     const pwaPage = await pwaCtx.newPage();
+
+    // Log in first so AppShell mounts and registers the service worker
     await pwaPage.goto("/login");
+    await pwaPage.getByLabel(/Email address/i).fill(ownerEmail);
+    await pwaPage.getByLabel(/^Password$/i).fill(ownerPass);
+    await pwaPage.getByRole("button", { name: /Sign in/i }).click();
+    await expect(pwaPage).toHaveURL(/\/dashboard/);
+    await expect(pwaPage.getByRole("heading", { name: /Dashboard/i })).toBeVisible();
+
     await pwaPage.evaluate(() => navigator.serviceWorker.ready);
 
     const cacheCheck1 = await pwaPage.evaluate(async () => {
@@ -641,13 +649,22 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
       expect(cacheCheck1.some((u) => u.includes(forbidden))).toBe(false);
     }
 
-    await pwaPage.getByLabel(/Email address/i).fill(ownerEmail);
-    await pwaPage.getByLabel(/^Password$/i).fill(ownerPass);
-    await pwaPage.getByRole("button", { name: /Sign in/i }).click();
-    await expect(pwaPage).toHaveURL(/\/dashboard/);
-    await expect(pwaPage.getByRole("heading", { name: /Dashboard/i })).toBeVisible();
-    await pwaPage.goto("/invoices");
+    await pwaPage.getByRole("link", { name: /^Invoices$/i }).click();
     await expect(pwaPage.getByText("INV-E2E-001").first()).toBeVisible();
+
+    const cacheCheck2 = await pwaPage.evaluate(async () => {
+      const keys = await caches.keys();
+      const urls: string[] = [];
+      for (const k of keys) {
+        const c = await caches.open(k);
+        const reqs = await c.keys();
+        urls.push(...reqs.map((r) => r.url));
+      }
+      return urls;
+    });
+    for (const forbidden of ["/businesses/", "/auth/", "/public/", "/me"]) {
+      expect(cacheCheck2.some((u) => u.includes(forbidden))).toBe(false);
+    }
 
     const manifestRes = await pwaPage.evaluate(async () => {
       const r = await fetch("/manifest.webmanifest");
