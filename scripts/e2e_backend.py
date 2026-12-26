@@ -55,6 +55,8 @@ def main() -> int:
     e2e_dir.mkdir(parents=True, exist_ok=True)
     tick_file = e2e_dir / ".tick_secret"
     tick_file.write_text(tick_secret, encoding="utf-8")
+    schema_file = e2e_dir / ".schema_name"
+    schema_file.write_text(schema_name, encoding="utf-8")
 
     local_storage_dir = _BACKEND_DIR / ".local_storage" / "e2e"
     local_storage_dir.mkdir(parents=True, exist_ok=True)
@@ -80,6 +82,7 @@ def main() -> int:
             admin_engine.dispose()
         shutil.rmtree(local_storage_dir, ignore_errors=True)
         tick_file.unlink(missing_ok=True)
+        schema_file.unlink(missing_ok=True)
 
     def _handle_sig(_signum, _frame) -> None:
         raise SystemExit(0)

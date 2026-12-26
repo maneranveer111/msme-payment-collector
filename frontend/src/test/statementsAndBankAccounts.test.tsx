@@ -303,6 +303,7 @@ describe("Bank accounts and statements", () => {
       await screen.findByText(/Only credits you match become part of your records/i)
     ).toBeInTheDocument();
 
+    await screen.findByText(/4321/);
     await user.selectOptions(
       await screen.findByLabelText(/Select bank account/i),
       "ba-1"

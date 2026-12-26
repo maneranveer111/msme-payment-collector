@@ -43,5 +43,6 @@ frontend/dist/
 # End-to-end tests
 e2e/screenshots/
 e2e/.tick_secret
+e2e/.schema_name
 e2e/test-results/
 e2e/playwright-report/

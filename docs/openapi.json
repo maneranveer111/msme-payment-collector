@@ -4659,6 +4659,58 @@
         }
       }
     },
+    "/businesses/{business_id}/reminders/generate": {
+      "post": {
+        "tags": [
+          "reminders"
+        ],
+        "summary": "Generate Todays Reminders",
+        "operationId": "generate_todays_reminders_businesses__business_id__reminders_generate_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "business_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Business Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Generate Todays Reminders Businesses  Business Id  Reminders Generate Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/businesses/{business_id}/reminders/{reminder_id}": {
       "get": {
         "tags": [
