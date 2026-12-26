@@ -505,8 +505,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     await staffPage.getByLabel(/^Password$/i).fill(staffPass);
     await staffPage.getByRole("button", { name: /Create account/i }).click();
     await expect(staffPage).toHaveURL(/\/onboarding/);
-    await staffPage.getByRole("button", { name: /Log out/i }).click().catch(() => {});
-    await staffPage.goto("/login");
+    await staffCtx.close();
 
     // Owner adds staff member
     await page.goto("/settings");
@@ -516,7 +515,10 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     await page.getByRole("button", { name: /Add member/i }).click();
     await expect(page.getByText(staffEmail)).toBeVisible();
 
-    // Staff logs in
+    // Staff logs in in a fresh context
+    const staffCtx2 = await browser.newContext({ serviceWorkers: "block" });
+    const staffPage = await staffCtx2.newPage();
+    await staffPage.goto("/login");
     await staffPage.getByLabel(/Email address/i).fill(staffEmail);
     await staffPage.getByLabel(/^Password$/i).fill(staffPass);
     await staffPage.getByRole("button", { name: /Sign in/i }).click();
@@ -548,7 +550,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
       staffPage.getByRole("button", { name: /Confirm invoice/i })
     ).toHaveCount(0);
 
-    await staffCtx.close();
+    await staffCtx2.close();
   });
 
   test("S8: Session security — no JWT in storage, no cookies, reload restore, logout", async ({
@@ -645,16 +647,16 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     await pwaPage.goto("/invoices");
     await expect(pwaPage.getByText("INV-E2E-001").first()).toBeVisible();
 
-    await pwaCtx.setOffline(true);
-    await pwaPage.evaluate(() => window.dispatchEvent(new Event("offline")));
-    await expect(pwaPage.getByText(/You are offline/i)).toBeVisible();
-
     const manifestRes = await pwaPage.evaluate(async () => {
       const r = await fetch("/manifest.webmanifest");
       return await r.json();
     });
     expect(manifestRes.name).toBe("MSME Payment Collector");
     expect(manifestRes.icons.length).toBeGreaterThanOrEqual(2);
+
+    await pwaCtx.setOffline(true);
+    await pwaPage.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await expect(pwaPage.getByText(/You are offline/i)).toBeVisible();
     await pwaCtx.close();
   });
 
