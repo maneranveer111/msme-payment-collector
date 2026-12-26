@@ -86,6 +86,16 @@ export function BuyerFormDialog({ businessId, initialBuyer, onClose }: Props) {
     });
   }, [initialBuyer, reset]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   const onSubmit = async (values: FormValues) => {
     setServerError(null);
     const payload = {

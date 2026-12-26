@@ -170,7 +170,11 @@ export function AppShell() {
             <div className="relative">
               <button
                 type="button"
-                aria-label={t("notifications.title")}
+                aria-label={
+                  unreadCount > 0
+                    ? `${t("notifications.title")} ${unreadCount}`
+                    : t("notifications.title")
+                }
                 aria-expanded={bellOpen}
                 onClick={() => setBellOpen((prev) => !prev)}
                 className="relative min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"

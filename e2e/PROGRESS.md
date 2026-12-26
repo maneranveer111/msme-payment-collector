@@ -6,10 +6,10 @@
 - Spec file: `e2e/tests/scenarios.spec.ts` (S1–S12).
 
 ## Scenario Status
-- Passed: S1 (27.1s), S2 (39.4s), S3 (25.4s), S4 (24.1s), S5 (47.1s), S6 (27.3s), S7 (23.1s), S8 (9.3s), S9 (25.2s)
-- Pending: S10 (fixed SW ready after login), S11, S12
+- Passed: S1 (25.5s), S2 (32.0s), S3 (23.8s), S4 (22.2s), S5 (44.2s), S6 (28.1s), S7 (22.1s), S8 (9.3s), S9 (24.9s), S10 (6.2s), S11 (1.1m), S12 (1.0m)
+- Pending: none
 - Failed: none
 - Fixme: none
 
 ## Next Batch
-`cd e2e && npx playwright test --max-failures=1`
+Step 3: OpenAPI export, frontend checks, full backend pytest, 2x full `npm run e2e` from clean state.
