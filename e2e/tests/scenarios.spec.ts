@@ -39,6 +39,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     await page.getByLabel(/^Password$/i).fill(pass);
     await page.getByRole("button", { name: /Sign in/i }).click();
     await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page.getByRole("heading", { name: /Dashboard/i })).toBeVisible();
   }
 
   test("S1: Golden journey — register, onboarding, buyer, INV-E2E-001, confirm, accept, golden vector", async ({
@@ -498,7 +499,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
 
     staffEmail = uniqueEmail("staff");
     const staffCtx = await browser.newContext({ serviceWorkers: "block" });
-    const staffPage = await staffCtx.newPage();
+    let staffPage = await staffCtx.newPage();
     await staffPage.goto("/register");
     await staffPage.getByLabel(/Full name/i).fill("Staff Member");
     await staffPage.getByLabel(/Email address/i).fill(staffEmail);
@@ -517,7 +518,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
 
     // Staff logs in in a fresh context
     const staffCtx2 = await browser.newContext({ serviceWorkers: "block" });
-    const staffPage = await staffCtx2.newPage();
+    staffPage = await staffCtx2.newPage();
     await staffPage.goto("/login");
     await staffPage.getByLabel(/Email address/i).fill(staffEmail);
     await staffPage.getByLabel(/^Password$/i).fill(staffPass);
@@ -533,10 +534,12 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     await expect(staffPage.getByRole("heading", { name: /No access/i })).toBeVisible();
 
     await staffPage.goto(`/reminders/${reminderId}`);
+    await expect(staffPage.getByText(/OVERDUE_/i).first()).toBeVisible();
     await expect(staffPage.getByRole("button", { name: /Approve/i })).toHaveCount(0);
 
     // Staff can create a draft invoice but cannot confirm
-    await staffPage.goto("/invoices/new");
+    await staffPage.getByRole("link", { name: /^Invoices$/i }).click();
+    await staffPage.getByRole("link", { name: /New invoice/i }).click();
     await expect(staffPage.locator("#inv-buyer option").nth(1)).toBeAttached();
     await staffPage.locator("#inv-buyer").selectOption({ index: 1 });
     await staffPage.getByLabel(/Invoice number/i).fill("INV-E2E-STAFF-1");
@@ -559,9 +562,6 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     page.on("request", (req) => requestUrlsSeen.push(req.url()));
     await loginAs(page, ownerEmail, ownerPass);
 
-    await page.goto("/dashboard");
-    await expect(page).toHaveURL(/\/dashboard/);
-
     const storageCheck = await page.evaluate(() => {
       const lsKeys = Object.keys(localStorage);
       const ssKeys = Object.keys(sessionStorage);
@@ -581,6 +581,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
 
     await page.reload();
     await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page.getByRole("heading", { name: /Dashboard/i })).toBeVisible();
 
     await page.getByRole("button", { name: /Log out/i }).click();
     await expect(page).toHaveURL(/\/login/);
@@ -644,6 +645,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     await pwaPage.getByLabel(/^Password$/i).fill(ownerPass);
     await pwaPage.getByRole("button", { name: /Sign in/i }).click();
     await expect(pwaPage).toHaveURL(/\/dashboard/);
+    await expect(pwaPage.getByRole("heading", { name: /Dashboard/i })).toBeVisible();
     await pwaPage.goto("/invoices");
     await expect(pwaPage.getByText("INV-E2E-001").first()).toBeVisible();
 
