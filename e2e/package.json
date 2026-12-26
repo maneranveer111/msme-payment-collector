@@ -1,0 +1,19 @@
+{
+  "name": "msme-payment-collector-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "e2e:cleanup": "..\\backend\\.venv\\Scripts\\python.exe ..\\scripts\\e2e_cleanup.py",
+    "e2e:build-fe": "cd ..\\frontend && npm run build",
+    "e2e": "npm run e2e:cleanup && npm run e2e:build-fe && npx playwright test",
+    "e2e:headed": "npm run e2e:cleanup && npm run e2e:build-fe && npx playwright test --headed"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@playwright/test": "^1.52.0",
+    "adm-zip": "^0.5.16",
+    "@types/adm-zip": "^0.5.7",
+    "@types/node": "^22.15.0"
+  }
+}

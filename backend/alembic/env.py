@@ -4,8 +4,9 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 import app.models  # noqa: F401 - register models with Base.metadata
-from app.core.config import get_settings
+from app.core.config import get_settings, validate_db_schema
 from app.db.base import Base
+from app.db.session import attach_search_path
 
 config = context.config
 
@@ -54,6 +55,9 @@ def run_migrations_online() -> None:
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
+    schema = validate_db_schema(get_settings())
+    if schema:
+        attach_search_path(connectable, schema)
 
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)

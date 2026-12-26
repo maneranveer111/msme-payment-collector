@@ -173,14 +173,20 @@ def test_digest_hi_gu_subjects_and_tenant_isolation(db_session):
             {"business_id": str(biz_a.id), "user_id": str(owner_a.id), "day": "2026-12-20"},
         )
         subj_hi = fake_provider.send.call_args.kwargs["subject"]
+        body_hi = fake_provider.send.call_args.kwargs["text"]
         assert "Hindi Biz:" in subj_hi and "ध्यान" in subj_hi
+        assert "Settings > Account" not in body_hi
+        assert "सेटिंग्स > खाता" in body_hi
 
         handle_send_daily_digest(
             db_session,
             {"business_id": str(biz_b.id), "user_id": str(owner_b.id), "day": "2026-12-20"},
         )
         subj_gu = fake_provider.send.call_args.kwargs["subject"]
+        body_gu = fake_provider.send.call_args.kwargs["text"]
         assert "Gujarati Biz:" in subj_gu and "ધ્યાન" in subj_gu
+        assert "Settings > Account" not in body_gu
+        assert "સેટિંગ્સ > ખાતું" in body_gu
 
         # Cross-tenant user_id cannot receive biz_a digest
         res_cross = handle_send_daily_digest(

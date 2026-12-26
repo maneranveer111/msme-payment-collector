@@ -39,3 +39,9 @@ backend/.local_storage/
 frontend/.env
 node_modules/
 frontend/dist/
+
+# End-to-end tests
+e2e/screenshots/
+e2e/.tick_secret
+e2e/test-results/
+e2e/playwright-report/

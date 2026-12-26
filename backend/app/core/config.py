@@ -1,9 +1,11 @@
+import re
 from functools import lru_cache
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+_SCHEMA_RE = re.compile(r"^[a-z][a-z0-9_]{2,62}$")
 
 
 def normalize_database_url(url: str) -> str:
@@ -27,6 +29,7 @@ class Settings(BaseSettings):
     )
 
     DATABASE_URL: str = ""
+    DB_SCHEMA: str = ""
     APP_ENV: str = "development"
     APP_BASE_URL: str = "http://localhost:5173"
     TICK_SECRET: str = ""
@@ -81,6 +84,24 @@ def get_settings() -> Settings:
     return Settings()
 
 
+def validate_db_schema(settings: Settings | None = None) -> str:
+    """Validate DB_SCHEMA override; only allowed when APP_ENV is 'e2e' or 'test'."""
+    cfg = settings or get_settings()
+    schema = cfg.DB_SCHEMA.strip()
+    if not schema:
+        return ""
+    env = cfg.APP_ENV.strip().lower()
+    if env not in ("e2e", "test"):
+        raise RuntimeError(
+            f"DB_SCHEMA override is only allowed when APP_ENV is 'e2e' or 'test', got '{cfg.APP_ENV}'."
+        )
+    if not _SCHEMA_RE.match(schema):
+        raise RuntimeError(
+            "Invalid DB_SCHEMA name; must match ^[a-z][a-z0-9_]{2,62}$."
+        )
+    return schema
+
+
 def validate_production_settings(settings: Settings | None = None) -> None:
     """Fail fast on startup if APP_ENV=production has unsafe or missing configuration.
 
@@ -91,6 +112,9 @@ def validate_production_settings(settings: Settings | None = None) -> None:
         return
 
     errors: list[str] = []
+
+    if cfg.DB_SCHEMA.strip():
+        errors.append("DB_SCHEMA must be empty in production")
 
     if not cfg.DATABASE_URL.strip():
         errors.append("DATABASE_URL must be set in production")

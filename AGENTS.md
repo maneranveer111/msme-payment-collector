@@ -8,6 +8,7 @@
 - Files go to object storage, never the local disk. Email goes through an HTTP API, never SMTP.
 - An LLM may only pre-fill form fields. It never triggers actions or makes calculations.
 - Never commit secrets or real business data. Use made-up test data only.
+- E2E and backend tests ALWAYS run against throwaway schemas (`e2e_*` / `test_*`), never against `public`; `DB_SCHEMA` is only permitted when `APP_ENV` is `e2e` or `test`.
 - Keep dependencies minimal and explain each new one in the commit message.
 - Prefer small, targeted changes over rewrites.
 - Local backend dev server ALWAYS runs on port 8001. Port 8000 belongs to another unrelated service and must never be used or killed. Do not use 8011 or any other port locally. Render keeps using $PORT.

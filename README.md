@@ -249,6 +249,19 @@ Other frontend commands (from `frontend/`):
 
 On Windows PowerShell you can start both backend (`8001`) and frontend (`5173`) in separate windows with `.\scripts\run-all.ps1`.
 
+### End-to-end tests
+Playwright E2E tests live in `e2e/` and run against a real FastAPI backend (`127.0.0.1:8001`) inside a throwaway `e2e_<timestamp>_<hex>` Postgres schema (never `public`) and the built Vite preview frontend (`127.0.0.1:5173`).
+
+```powershell
+cd e2e
+npm install
+npx playwright install chromium
+npm run e2e         # cleans stale schemas (>3h), builds frontend, runs Playwright
+npm run e2e:headed  # same in headed Chromium
+```
+
+On exit (including `SIGINT`/`SIGTERM`), `scripts/e2e_backend.py` drops the throwaway schema and removes `backend/.local_storage/e2e` and `e2e/.tick_secret`. Screenshots are saved in `e2e/screenshots/`.
+
 ### Screens built so far
 - `/login` and `/register` — email/password authentication with validation and rate-limit feedback
 - `/onboarding` — business creation (Udyam number/date, enterprise class, primary activity)

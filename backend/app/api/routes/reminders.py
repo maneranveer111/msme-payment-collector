@@ -161,6 +161,20 @@ def list_reminders(
     )
 
 
+@router.post("/businesses/{business_id}/reminders/generate")
+def generate_todays_reminders(
+    ctx: BusinessContext = Depends(require_role("owner", "accountant")),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    from app.jobs.handlers import handle_generate_reminders
+
+    res = handle_generate_reminders(
+        db, {"business_id": str(ctx.business.id), "day": today_ist().isoformat()}
+    )
+    db.commit()
+    return {"drafts_created": int(res.get("drafts_created", 0))}
+
+
 @router.get(
     "/businesses/{business_id}/reminders/{reminder_id}",
     response_model=ReminderResponse,

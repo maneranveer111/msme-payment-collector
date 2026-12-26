@@ -27,7 +27,7 @@ from app.api.routes.rates import router as rates_router
 from app.api.routes.reminders import router as reminders_router
 from app.api.routes.statements import router as statements_router
 from app.api.routes.unsubscribe import router as unsubscribe_router
-from app.core.config import get_settings, validate_production_settings
+from app.core.config import get_settings, validate_db_schema, validate_production_settings
 from app.core.email import validate_email_config
 from app.core.storage import validate_storage_config
 from app.db.session import get_session_factory
@@ -52,6 +52,7 @@ async def _scheduler_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    validate_db_schema()
     validate_production_settings()
     validate_storage_config()
     validate_email_config()
@@ -131,7 +132,7 @@ def create_app(*, app_env: str | None = None) -> FastAPI:
         allow_origins=cfg.cors_origins_list,
         allow_credentials=False,
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
     )
 
     application.include_router(auth_router)

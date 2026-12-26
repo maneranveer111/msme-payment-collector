@@ -54,7 +54,7 @@ def render_digest_email(
                 "",
                 f"डैशबोर्ड देखें: {dashboard_url}",
                 "",
-                "आप इस ईमेल को Settings > Account में जाकर बंद कर सकते हैं।",
+                "आप इस ईमेल को सेटिंग्स > खाता में जाकर बंद कर सकते हैं।",
             ]
         )
         return subject, "\n".join(lines)
@@ -84,7 +84,7 @@ def render_digest_email(
                 "",
                 f"ડેશબોર્ડ જુઓ: {dashboard_url}",
                 "",
-                "તમે Settings > Account માં જઈને આ ઇમેઇલ બંધ કરી શકો છો.",
+                "તમે સેટિંગ્સ > ખાતું માં જઈને આ ઇમેઇલ બંધ કરી શકો છો.",
             ]
         )
         return subject, "\n".join(lines)

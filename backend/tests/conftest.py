@@ -9,13 +9,25 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings, normalize_database_url
-from app.db.session import get_db
+from app.db.session import attach_search_path, get_db
 from app.main import app
+
+_GUARDED_PUBLIC_TABLES = (
+    "interest_rates",
+    "interest_rate_changes",
+    "users",
+    "businesses",
+    "audit_log",
+    "jobs",
+    "notifications",
+    "scheduler_state",
+)
+_PUBLIC_COUNT_SNAPSHOT: dict[str, int | None] | None = None
 
 
 def _resolve_test_db_url() -> str:
@@ -25,6 +37,67 @@ def _resolve_test_db_url() -> str:
     if not raw:
         pytest.skip("Neither TEST_DATABASE_URL nor DATABASE_URL is set; skipping DB tests")
     return normalize_database_url(raw)
+
+
+def _read_public_counts(db_url: str) -> dict[str, int | None]:
+    counts: dict[str, int | None] = {}
+    eng = create_engine(db_url, pool_pre_ping=True, connect_args={"connect_timeout": 10})
+    try:
+        with eng.connect() as conn:
+            for tbl in _GUARDED_PUBLIC_TABLES:
+                exists = conn.execute(
+                    text(
+                        "SELECT to_regclass(:qual) IS NOT NULL"
+                    ),
+                    {"qual": f"public.{tbl}"},
+                ).scalar_one()
+                if not exists:
+                    counts[tbl] = None
+                else:
+                    counts[tbl] = int(
+                        conn.execute(text(f'SELECT count(*) FROM public."{tbl}"')).scalar_one()
+                    )
+    finally:
+        eng.dispose()
+    return counts
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    global _PUBLIC_COUNT_SNAPSHOT
+    # With xdist, run the public-schema pollution guard only on the controller process.
+    if hasattr(session.config, "workerinput"):
+        return
+    raw = os.environ.get("TEST_DATABASE_URL", "").strip() or get_settings().DATABASE_URL.strip()
+    if not raw:
+        return
+    _PUBLIC_COUNT_SNAPSHOT = _read_public_counts(normalize_database_url(raw))
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    if hasattr(session.config, "workerinput") or _PUBLIC_COUNT_SNAPSHOT is None:
+        return
+    raw = os.environ.get("TEST_DATABASE_URL", "").strip() or get_settings().DATABASE_URL.strip()
+    if not raw:
+        return
+    after = _read_public_counts(normalize_database_url(raw))
+    diffs = {
+        tbl: (_PUBLIC_COUNT_SNAPSHOT.get(tbl), after.get(tbl))
+        for tbl in _GUARDED_PUBLIC_TABLES
+        if _PUBLIC_COUNT_SNAPSHOT.get(tbl) != after.get(tbl)
+    }
+    if diffs:
+        session.exitstatus = 1
+        tw = session.config.get_terminal_writer()
+        tw.line(
+            f"\nPUBLIC SCHEMA POLLUTION DETECTED: row counts changed during test run: {diffs}",
+            red=True,
+        )
+
+
+@pytest.fixture(scope="session", autouse=True)
+def public_schema_guard_marker(request: pytest.FixtureRequest) -> None:
+    """Session-scoped autouse marker documenting the controller-level public-schema guard."""
+    return None
 
 
 @pytest.fixture(scope="session")
@@ -50,10 +123,7 @@ def throwaway_db(worker_id: str) -> Generator[tuple[Engine, str], None, None]:
     schema_engine = create_engine(
         db_url, pool_pre_ping=True, connect_args={"connect_timeout": 10}
     )
-
-    @event.listens_for(schema_engine, "begin")
-    def _set_local_search_path(conn) -> None:
-        conn.execute(text(f'SET LOCAL search_path TO "{schema_name}"'))
+    attach_search_path(schema_engine, schema_name)
 
     with schema_engine.connect() as conn:
         alembic_cfg.attributes["connection"] = conn
