@@ -68,14 +68,71 @@ def test_acceptance_objection_after_15_days_is_ignored() -> None:
     assert acceptance_date(delivery, objection_on=objection) == delivery
 
 
-def test_acceptance_buyer_confirmed_on_wins() -> None:
+def test_acceptance_late_buyer_confirmation_does_not_move_delivery_date() -> None:
+    delivery = date(2026, 10, 20)
+    confirmed = date(2026, 12, 26)
+    assert acceptance_date(delivery, buyer_confirmed_on=confirmed) == delivery
+
+
+def test_acceptance_objection_ended_by_buyer_confirmation() -> None:
     delivery = date(2026, 8, 1)
-    confirmed = date(2026, 8, 3)
+    objection = date(2026, 8, 11)  # day 10
+    confirmed = date(2026, 8, 19)  # day 18
     assert (
         acceptance_date(
             delivery,
             buyer_confirmed_on=confirmed,
-            objection_on=date(2026, 8, 10),
+            objection_on=objection,
         )
         == confirmed
+    )
+
+
+def test_acceptance_objection_takes_earliest_of_removal_and_confirmation() -> None:
+    delivery = date(2026, 8, 1)
+    objection = date(2026, 8, 11)  # day 10
+    removed = date(2026, 8, 21)  # day 20
+    confirmed = date(2026, 8, 26)  # day 25
+    assert (
+        acceptance_date(
+            delivery,
+            buyer_confirmed_on=confirmed,
+            objection_on=objection,
+            objection_removed_on=removed,
+        )
+        == removed
+    )
+
+
+def test_acceptance_unremoved_objection_returns_none_explicit() -> None:
+    delivery = date(2026, 8, 1)
+    objection = date(2026, 8, 11)  # day 10
+    assert acceptance_date(delivery, objection_on=objection) is None
+
+
+def test_acceptance_objection_after_15_days_plus_confirmation_returns_delivery() -> None:
+    delivery = date(2026, 8, 1)
+    objection = date(2026, 8, 21)  # day 20 (outside 15 days)
+    confirmed = date(2026, 8, 25)
+    assert (
+        acceptance_date(
+            delivery,
+            buyer_confirmed_on=confirmed,
+            objection_on=objection,
+        )
+        == delivery
+    )
+
+
+def test_acceptance_confirmation_before_objection_does_not_remove_later_objection() -> None:
+    delivery = date(2026, 8, 1)
+    confirmed = date(2026, 8, 3)  # day 2
+    objection = date(2026, 8, 11)  # day 10
+    assert (
+        acceptance_date(
+            delivery,
+            buyer_confirmed_on=confirmed,
+            objection_on=objection,
+        )
+        is None
     )

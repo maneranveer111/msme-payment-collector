@@ -9,14 +9,15 @@ def acceptance_date(
 ) -> date | None:
     """Determine the statutory acceptance date for a delivery.
 
-    # VERIFY: Buyer confirmation takes precedence; a written objection within
-    15 days of delivery defers acceptance until the objection is removed, while
-    objections after 15 days are ignored for deemed acceptance.
+    # VERIFY with a lawyer: MSMED Act definition of date of acceptance and deemed acceptance. A buyer confirmation is evidence of receipt and never moves the date, except when it ends a written objection.
     """
-    if buyer_confirmed_on is not None:
-        return buyer_confirmed_on
     if objection_on is not None and 0 <= (objection_on - delivery_date).days <= 15:
-        return objection_removed_on
+        candidates: list[date] = []
+        if objection_removed_on is not None and objection_removed_on >= objection_on:
+            candidates.append(objection_removed_on)
+        if buyer_confirmed_on is not None and buyer_confirmed_on >= objection_on:
+            candidates.append(buyer_confirmed_on)
+        return min(candidates) if candidates else None
     return delivery_date
 
 

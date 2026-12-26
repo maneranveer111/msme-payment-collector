@@ -9,6 +9,7 @@ import {
   usePublicAcceptanceObject,
 } from "../api/hooks/acceptance";
 import { DateText, ErrorNotice, MoneyText } from "../components/ui";
+import { formatDate } from "../lib/format";
 import {
   setAppLanguage,
   UI_TRANSLATION_REVIEWED,
@@ -183,8 +184,8 @@ export function PublicAcceptancePage() {
                 </p>
                 <p className="text-sm">
                   {doneKind === "confirmed"
-                    ? t("publicAccept.confirmedDesc", { date: doneDate })
-                    : t("publicAccept.objectedDesc", { date: doneDate })}
+                    ? t("publicAccept.confirmedDesc", { date: formatDate(doneDate) })
+                    : t("publicAccept.objectedDesc", { date: formatDate(doneDate) })}
                 </p>
               </div>
             ) : (

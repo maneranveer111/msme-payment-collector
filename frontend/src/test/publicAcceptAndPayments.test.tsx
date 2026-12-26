@@ -136,10 +136,10 @@ describe("Public acceptance page and payments screens", () => {
     await user.selectOptions(screen.getByLabelText(/Language/i), "hi");
     expect(await screen.findByText(/चालान प्राप्ति पुष्टि/)).toBeInTheDocument();
 
-    // Confirm receipt
+    // Confirm receipt (verifies DD/MM/YYYY formatting)
     await user.type(screen.getByLabelText(/आपका नाम/i), "Buyer Rep");
     await user.click(screen.getByRole("button", { name: /प्राप्ति की पुष्टि करें/i }));
-    expect(await screen.findByText(/2026-12-20/)).toBeInTheDocument();
+    expect(await screen.findByText(/20\/12\/2026/)).toBeInTheDocument();
     await i18n.changeLanguage("en");
     unmount();
 

@@ -36,18 +36,22 @@ def resolve_acceptance_date(
     """Derive acceptance date using domain acceptance_date() and stored events."""
     delivery_dt = invoice.delivery_date or invoice.supply_date
 
-    buyer_confirmed_dates = [
-        e.occurred_on for e in events if e.kind == "buyer_confirmed"
-    ]
-    buyer_confirmed_on = max(buyer_confirmed_dates) if buyer_confirmed_dates else None
-
     objection_dates = [
         e.occurred_on for e in events if e.kind == "objection_raised"
     ]
     objection_on = min(objection_dates) if objection_dates else None
 
+    buyer_confirmed_on: date | None = None
     objection_removed_on: date | None = None
     if objection_on is not None:
+        if 0 <= (objection_on - delivery_dt).days <= 15:
+            buyer_confirmed_dates = [
+                e.occurred_on
+                for e in events
+                if e.kind == "buyer_confirmed" and e.occurred_on >= objection_on
+            ]
+            if buyer_confirmed_dates:
+                buyer_confirmed_on = min(buyer_confirmed_dates)
         removal_dates = [
             e.occurred_on
             for e in events

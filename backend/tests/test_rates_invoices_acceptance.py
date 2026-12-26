@@ -850,3 +850,55 @@ def test_acceptance_events_immutable_in_sql(
             {"iid": uuid.UUID(inv_id)},
         )
     db_session.rollback()
+
+
+def test_public_buyer_confirm_does_not_move_acceptance_or_due_date(
+    client: TestClient, module_owner
+) -> None:
+    public_rate_limiter.clear()
+    _, owner, biz_id, buyer_id = module_owner
+    inv = _create_invoice(
+        client,
+        owner,
+        biz_id,
+        buyer_id,
+        invoice_date="2026-10-20",
+        supply_date="2026-10-20",
+        delivery_date="2026-10-20",
+        taxable_value="100000.00",
+        gst_amount="0.00",
+        has_written_agreement=True,
+        agreed_days=45,
+    )
+    inv_id = inv["id"]
+    client.post(
+        f"/businesses/{biz_id}/invoices/{inv_id}/confirm",
+        headers=_headers(owner),
+    )
+    token = (
+        client.post(
+            f"/businesses/{biz_id}/invoices/{inv_id}/acceptance-link",
+            headers=_headers(owner),
+        )
+        .json()["path"]
+        .split("/accept/")[-1]
+    )
+    conf = client.post(
+        f"/public/acceptance/{token}/confirm",
+        json={"buyer_name": "Late Buyer", "note": "Received"},
+    )
+    assert conf.status_code == 200
+
+    summary = client.get(
+        f"/businesses/{biz_id}/invoices/{inv_id}/summary?as_of=2027-02-04",
+        headers=_headers(owner),
+    )
+    assert summary.status_code == 200
+    data = summary.json()
+    assert data["acceptance_date"] == "2026-10-20"
+    assert data["appointed_day"] == "2026-12-04"
+    assert data["interest_start"] == "2026-12-05"
+    assert data["interest_schedule"]["total_interest"] == "3149.41"
+    assert data["interest_schedule"]["closing_balance"] == "103149.41"
+    assert data["status"] == "OVERDUE"
+    public_rate_limiter.clear()
