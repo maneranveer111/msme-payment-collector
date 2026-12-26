@@ -218,7 +218,7 @@ export function InvoicesPage() {
                 render: (r) => (
                   <Link
                     to={`/invoices/${r.id}`}
-                    className="font-medium text-blue-700 hover:underline"
+                    className="inline-flex min-h-11 min-w-11 items-center font-medium text-blue-700 hover:underline"
                   >
                     {r.invoice_number}
                   </Link>
@@ -255,7 +255,7 @@ export function InvoicesPage() {
                 <div className="flex items-center justify-between gap-2">
                   <Link
                     to={`/invoices/${r.id}`}
-                    className="font-semibold text-blue-700 hover:underline"
+                    className="inline-flex min-h-11 min-w-11 items-center font-semibold text-blue-700 hover:underline"
                   >
                     {r.invoice_number}
                   </Link>

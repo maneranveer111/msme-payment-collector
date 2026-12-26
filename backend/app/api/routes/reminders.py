@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import BusinessContext, get_business_context, require_role
 from app.core.audit import write_audit
+from app.core.email import is_console_email_blocked_in_production
 from app.core.invoice_helpers import IST, open_disputed_amount_for_invoice, today_ist
 from app.core.payment_helpers import compute_invoice_ledger_bundle
 from app.db.session import get_db
@@ -425,6 +426,11 @@ def approve_reminder(
             status_code=status.HTTP_409_CONFLICT,
             detail="Only draft reminders can be approved",
         )
+    if rem.channel == "email" and is_console_email_blocked_in_production():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email sending is not set up on this server. Use WhatsApp for this reminder or ask the administrator to configure email.",
+        )
 
     inv = db.execute(
         select(Invoice).where(
@@ -553,7 +559,7 @@ def regenerate_reminder(
     db.refresh(rem)
     return _to_reminder_response(rem)
 
-
+    
 @router.post(
     "/businesses/{business_id}/reminders/{reminder_id}/cancel",
     response_model=ReminderResponse,

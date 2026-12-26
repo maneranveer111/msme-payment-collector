@@ -220,7 +220,7 @@ export function RemindersPage() {
                 render: (r) => (
                   <Link
                     to={`/reminders/${r.id}`}
-                    className="font-semibold text-blue-700 hover:underline"
+                    className="inline-flex min-h-11 min-w-11 items-center font-semibold text-blue-700 hover:underline"
                   >
                     {r.step}
                   </Link>
@@ -264,7 +264,7 @@ export function RemindersPage() {
                 <div className="flex items-center justify-between gap-2">
                   <Link
                     to={`/reminders/${r.id}`}
-                    className="font-semibold text-blue-700 hover:underline"
+                    className="inline-flex min-h-11 min-w-11 items-center font-semibold text-blue-700 hover:underline"
                   >
                     {r.step} · {r.channel} ({r.language})
                   </Link>

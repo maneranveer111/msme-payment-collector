@@ -127,12 +127,16 @@ class ResendEmailProvider:
         return ProviderResult(message_id=str(data.get("id", "")))
 
 
-def validate_email_config() -> None:
+def is_console_email_blocked_in_production() -> bool:
     settings = get_settings()
-    if (
+    return (
         settings.APP_ENV.strip().lower() == "production"
         and settings.EMAIL_PROVIDER.strip().lower() == "console"
-    ):
+    )
+
+
+def validate_email_config() -> None:
+    if is_console_email_blocked_in_production():
         logger.warning(
             "APP_ENV=production is running with EMAIL_PROVIDER=console; emails will only be logged."
         )

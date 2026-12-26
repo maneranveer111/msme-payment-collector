@@ -279,6 +279,15 @@ On exit (including `SIGINT`/`SIGTERM`), `scripts/e2e_backend.py` drops the throw
 - `/unsubscribe/:token` — public, no-login buyer reminder opt-out page (`noindex,nofollow`, `no-referrer`, `en`/`hi`/`gu`)
 - `*` — 404 Not Found and ErrorBoundary fallback
 
+## Deploying
+
+See [docs/DEPLOY.md](docs/DEPLOY.md) for the step-by-step free-tier Render + Neon + S3 deployment guide.
+
+Production environment variable names (set in Render / GitHub Secrets, never committed):
+- Backend (`msme-api`): `APP_ENV`, `PYTHON_VERSION`, `DATABASE_URL`, `JWT_SECRET`, `TICK_SECRET`, `CORS_ORIGINS`, `APP_BASE_URL`, `STORAGE_BACKEND`, `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, `SCHEDULER_ENABLED`
+- Frontend (`msme-web`): `VITE_API_BASE_URL`
+- GitHub Actions (`daily-tick.yml`): `API_URL`, `TICK_SECRET`
+
 **Mistaken statement matches:**
 A mistaken statement match is fixed by reversing the payment from its payment detail page (`/payments/:id`), after releasing any active allocations.
 

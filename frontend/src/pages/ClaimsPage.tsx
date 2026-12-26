@@ -142,7 +142,7 @@ export function ClaimsPage() {
                 render: (c) => (
                   <Link
                     to={`/claims/${c.id}`}
-                    className="font-semibold text-blue-700 hover:underline"
+                    className="inline-flex min-h-11 min-w-11 items-center font-semibold text-blue-700 hover:underline"
                   >
                     {buyerNameMap.get(c.buyer_id) ?? c.buyer_id.slice(0, 8)}
                   </Link>
@@ -171,7 +171,7 @@ export function ClaimsPage() {
                 <div className="flex items-center justify-between gap-2">
                   <Link
                     to={`/claims/${c.id}`}
-                    className="font-semibold text-blue-700 hover:underline"
+                    className="inline-flex min-h-11 min-w-11 items-center font-semibold text-blue-700 hover:underline"
                   >
                     {buyerNameMap.get(c.buyer_id) ?? c.buyer_id.slice(0, 8)}
                   </Link>

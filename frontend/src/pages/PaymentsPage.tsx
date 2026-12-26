@@ -190,7 +190,7 @@ export function PaymentsPage() {
                 render: (r) => (
                   <Link
                     to={`/payments/${r.id}`}
-                    className="font-medium text-blue-700 hover:underline"
+                    className="inline-flex min-h-11 min-w-11 items-center font-medium text-blue-700 hover:underline"
                   >
                     {buyerNameMap.get(r.buyer_id) ?? r.buyer_id}
                   </Link>
@@ -234,7 +234,7 @@ export function PaymentsPage() {
                 <div className="flex items-center justify-between gap-2">
                   <Link
                     to={`/payments/${r.id}`}
-                    className="font-semibold text-blue-700 hover:underline"
+                    className="inline-flex min-h-11 min-w-11 items-center font-semibold text-blue-700 hover:underline"
                   >
                     {buyerNameMap.get(r.buyer_id) ?? r.buyer_id}
                   </Link>

@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -13,6 +14,7 @@ from app.core.email import (
     EmailProvider,
     EmailSendError,
     get_email_provider,
+    is_console_email_blocked_in_production,
     make_unsubscribe_token,
 )
 from app.core.invoice_helpers import open_disputed_amount_for_invoice, today_ist
@@ -56,6 +58,7 @@ from app.models.user import User
 from app.core.invoice_helpers import IST
 
 # Optional override for tests (FastAPI dependency override style)
+logger = logging.getLogger(__name__)
 EMAIL_PROVIDER_OVERRIDE: EmailProvider | None = None
 
 
@@ -270,7 +273,8 @@ def handle_generate_reminders(db: Session, payload: dict[str, Any]) -> dict[str,
             continue
 
         # Determine channel & recipient
-        if buyer.ap_email:
+        email_allowed = not is_console_email_blocked_in_production()
+        if buyer.ap_email and email_allowed:
             channel = Channel.EMAIL
             recipient = buyer.ap_email
         elif buyer.ap_phone:
@@ -286,16 +290,29 @@ def handle_generate_reminders(db: Session, payload: dict[str, Any]) -> dict[str,
                 )
             ).scalar_one_or_none()
             if existing_notif is None:
-                db.add(
-                    Notification(
-                        business_id=business_id,
-                        user_id=None,
-                        kind="missing_contact",
-                        title="No contact details for reminder",
-                        body=f"Invoice {inv.invoice_number} is due for a reminder, but buyer {buyer.name} has no email or phone.",
-                        link=f"/invoices/{inv.id}",
+                if buyer.ap_email and not email_allowed:
+                    msg = "No way to send a reminder: email is not set up and the buyer has no phone"
+                    db.add(
+                        Notification(
+                            business_id=business_id,
+                            user_id=None,
+                            kind="missing_contact",
+                            title=msg,
+                            body=f"{msg} (invoice {inv.invoice_number}, buyer {buyer.name}).",
+                            link=f"/invoices/{inv.id}",
+                        )
                     )
-                )
+                else:
+                    db.add(
+                        Notification(
+                            business_id=business_id,
+                            user_id=None,
+                            kind="missing_contact",
+                            title="No contact details for reminder",
+                            body=f"Invoice {inv.invoice_number} is due for a reminder, but buyer {buyer.name} has no email or phone.",
+                            link=f"/invoices/{inv.id}",
+                        )
+                    )
             continue
 
         lang = Language(business.reminder_language or "en")
@@ -723,6 +740,12 @@ def handle_build_claim_pack(db: Session, payload: dict[str, Any]) -> dict[str, A
 
 def handle_send_daily_digest(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
     from app.api.routes.dashboard import compute_business_dashboard
+
+    if is_console_email_blocked_in_production():
+        logger.warning(
+            "Skipping daily digest in production because EMAIL_PROVIDER=console"
+        )
+        return {"skipped": "email_not_configured"}
 
     business_id = uuid.UUID(payload["business_id"])
     user_id = uuid.UUID(payload["user_id"])

@@ -1,0 +1,26 @@
+name: Daily Tick
+
+on:
+  schedule:
+    # 03:30 UTC = 09:00 IST
+    # VERIFY: GitHub may pause scheduled workflows in inactive repositories; keep the repository private.
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Call POST /internal/tick
+        env:
+          API_URL: ${{ secrets.API_URL }}
+          TICK_SECRET: ${{ secrets.TICK_SECRET }}
+        run: |
+          BODY_FILE=$(mktemp)
+          HTTP_CODE=$(curl --fail --silent --show-error --max-time 120 --retry 4 --retry-delay 30 --retry-all-errors \
+            -o "$BODY_FILE" -w "%{http_code}" \
+            -X POST -H "X-Tick-Secret: $TICK_SECRET" "${API_URL}/internal/tick")
+          echo "HTTP $HTTP_CODE"
+          cat "$BODY_FILE"
+          echo ""

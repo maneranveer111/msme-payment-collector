@@ -43,7 +43,7 @@ export function NotificationsPage() {
           {t("notifications.title")}
         </h1>
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-sm cursor-pointer">
+          <label className="min-h-11 flex items-center gap-2 text-sm cursor-pointer">
             <input
               type="checkbox"
               checked={unreadOnly}
@@ -87,7 +87,7 @@ export function NotificationsPage() {
                 <div className="space-y-1">
                   <div className="font-semibold text-slate-900">
                     {n.link ? (
-                      <Link to={n.link} className="text-blue-700 hover:underline">
+                      <Link to={n.link} className="inline-flex min-h-11 min-w-11 items-center text-blue-700 hover:underline">
                         {n.title}
                       </Link>
                     ) : (

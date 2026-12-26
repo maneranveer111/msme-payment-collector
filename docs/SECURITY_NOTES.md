@@ -17,3 +17,10 @@ Last audited: 2026-12-25
 |---|---|---|---|---|
 | `zod` | `3.25.76` | `GHSA-mrhx-c7xc-m3w5` (`<4.6.6`, fix `4.6.7`, major bump) | High | **Left on 3.x** (no 3.x patch; requires major upgrade to v4). Used only for small, flat client-side form schemas; no untrusted/oversized collection parsing. |
 | `i18next` | `25.10.10` | `GHSA-6jcc-5g8w-32mx` (`<26.3.4`, fix `27.2.17`, major bump) | Moderate | **Left on 25.x** (requires major upgrade to v27). Only static bundled locale JSON (`en.json`, `hi.json`, `gu.json`) is loaded; no untrusted objects are passed to `deepExtend`. |
+
+## Known limits of the free pilot
+
+- **Refresh token in browser storage:** The frontend keeps the refresh token in `localStorage` (because the split-origin free pilot does not use an `httpOnly` cookie backend). Access tokens remain in memory only.
+- **In-memory rate limits:** Login and public endpoint rate limiters live in process memory and reset whenever the free-tier Render instance restarts or sleeps.
+- **Console email disabled in production:** When `APP_ENV=production` and `EMAIL_PROVIDER=console`, approving email reminders returns `409`, reminder generation falls back to WhatsApp (or creates a missing-contact notification), and daily digest emails are skipped until `EMAIL_PROVIDER=resend` is configured with a verified domain.
+- **Rates unverified until checked:** Seeded `interest_rates` rows start with `verified=false` and must be checked against RBI press releases and verified via `scripts/interest_rates.py`.

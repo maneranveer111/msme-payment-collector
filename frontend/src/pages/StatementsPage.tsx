@@ -307,7 +307,7 @@ function StatementsContent({
                       setActiveUploadId(u.id);
                       setOffset(0);
                     }}
-                    className={`font-semibold hover:underline ${
+                    className={`inline-flex min-h-11 min-w-11 items-center font-semibold hover:underline ${
                       activeUploadId === u.id ? "text-blue-800" : "text-slate-900"
                     }`}
                   >
