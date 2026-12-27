@@ -51,6 +51,14 @@ class LedgerLine:
     principal_after: Decimal
     interest_unpaid_after: Decimal
     balance_after: Decimal
+    period_start: date | None = None
+    period_end: date | None = None
+    bank_rate: Decimal | None = None
+    annual_rate: Decimal | None = None
+    interest_bearing_base: Decimal | None = None
+    is_partial: bool | None = None
+    applied_to_interest: Decimal | None = None
+    applied_to_principal: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -135,7 +143,21 @@ def compute_ledger(
     total_payments_applied = Decimal("0.00")
     lines: list[LedgerLine] = []
 
-    def _append_line(line_date: date, kind: str, description: str, amount: Decimal) -> None:
+    def _append_line(
+        line_date: date,
+        kind: str,
+        description: str,
+        amount: Decimal,
+        *,
+        period_start: date | None = None,
+        period_end: date | None = None,
+        bank_rate: Decimal | None = None,
+        annual_rate: Decimal | None = None,
+        interest_bearing_base: Decimal | None = None,
+        is_partial: bool | None = None,
+        applied_to_interest: Decimal | None = None,
+        applied_to_principal: Decimal | None = None,
+    ) -> None:
         int_unpaid = ic + ia
         bal = p + n + int_unpaid
         lines.append(
@@ -147,6 +169,14 @@ def compute_ledger(
                 principal_after=p,
                 interest_unpaid_after=int_unpaid,
                 balance_after=bal,
+                period_start=period_start,
+                period_end=period_end,
+                bank_rate=bank_rate,
+                annual_rate=annual_rate,
+                interest_bearing_base=interest_bearing_base,
+                is_partial=is_partial,
+                applied_to_interest=applied_to_interest,
+                applied_to_principal=applied_to_principal,
             )
         )
 
@@ -165,7 +195,14 @@ def compute_ledger(
             rem = amt - take_p
             if rem > Decimal("0"):
                 n -= rem
-            _append_line(ev.event_date, ev.kind.value, "Principal adjustment", amt)
+            _append_line(
+                ev.event_date,
+                ev.kind.value,
+                "Principal adjustment",
+                amt,
+                applied_to_interest=Decimal("0.00"),
+                applied_to_principal=amt,
+            )
         elif ev.kind == LedgerEventKind.INTEREST_WAIVER:
             max_allowed = ic + ia
             if amt > max_allowed:
@@ -175,12 +212,21 @@ def compute_ledger(
             rem = amt - take_ic
             if rem > Decimal("0"):
                 ia -= rem
-            _append_line(ev.event_date, ev.kind.value, "Interest waiver", amt)
+            _append_line(
+                ev.event_date,
+                ev.kind.value,
+                "Interest waiver",
+                amt,
+                applied_to_interest=amt,
+                applied_to_principal=Decimal("0.00"),
+            )
         elif ev.kind == LedgerEventKind.PAYMENT:
             max_allowed = p + n + ic + ia
             if amt > max_allowed:
                 raise OverpaymentError(ev.event_date, max_allowed)
             rem = amt
+            applied_int = Decimal("0.00")
+            applied_prin = Decimal("0.00")
             if payment_order == PaymentOrder.INTEREST_FIRST:
                 pay_ic = min(rem, ic)
                 ic -= pay_ic
@@ -191,9 +237,13 @@ def compute_ledger(
                 pay_p = min(rem, p)
                 p -= pay_p
                 rem -= pay_p
+                pay_n = Decimal("0.00")
                 if rem > Decimal("0"):
+                    pay_n = rem
                     n -= rem
-                total_interest_paid += pay_ic + pay_ia
+                applied_int = pay_ic + pay_ia
+                applied_prin = pay_p + pay_n
+                total_interest_paid += applied_int
             elif payment_order == PaymentOrder.PRINCIPAL_FIRST:
                 pay_p = min(rem, p)
                 p -= pay_p
@@ -207,11 +257,20 @@ def compute_ledger(
                 pay_ia = min(rem, ia)
                 ia -= pay_ia
                 rem -= pay_ia
-                total_interest_paid += pay_ic + pay_ia
+                applied_int = pay_ic + pay_ia
+                applied_prin = pay_p + pay_n
+                total_interest_paid += applied_int
             else:
                 raise ValueError(f"Unsupported payment_order: {payment_order}")
             total_payments_applied += amt
-            _append_line(ev.event_date, ev.kind.value, "Payment applied", amt)
+            _append_line(
+                ev.event_date,
+                ev.kind.value,
+                "Payment applied",
+                amt,
+                applied_to_interest=applied_int,
+                applied_to_principal=applied_prin,
+            )
         else:
             raise ValueError(f"Unsupported event kind: {ev.kind}")
 
@@ -262,6 +321,7 @@ def compute_ledger(
         period_len = (period_end - period_start).days + 1
         is_complete = as_of >= period_end
         effective_end = period_end if is_complete else as_of
+        bank_rate = rate_table.bank_rate_on(period_start)
         annual_rate = rate_table.annual_rate_on(period_start)
 
         cursor = period_start
@@ -269,8 +329,10 @@ def compute_ledger(
             ev = normalized_events[ev_idx]
             if ev.event_date > cursor:
                 days = (ev.event_date - cursor).days
+                stretch_base = p + ic
+                stretch_end = ev.event_date - timedelta(days=1)
                 stretch_int = _stretch_interest(
-                    base=p + ic,
+                    base=stretch_base,
                     annual_rate=annual_rate,
                     days=days,
                     period_len=period_len,
@@ -281,10 +343,16 @@ def compute_ledger(
                     ia += stretch_int
                     total_interest_charged += stretch_int
                     _append_line(
-                        ev.event_date - timedelta(days=1),
+                        stretch_end,
                         "INTEREST",
-                        f"Interest accrued ({cursor} to {ev.event_date - timedelta(days=1)})",
+                        f"Interest accrued ({cursor} to {stretch_end})",
                         stretch_int,
+                        period_start=cursor,
+                        period_end=stretch_end,
+                        bank_rate=bank_rate,
+                        annual_rate=annual_rate,
+                        interest_bearing_base=stretch_base,
+                        is_partial=not (is_complete and days == period_len),
                     )
                 cursor = ev.event_date
             _apply_event(ev)
@@ -292,8 +360,9 @@ def compute_ledger(
 
         if cursor <= effective_end:
             days = (effective_end - cursor).days + 1
+            stretch_base = p + ic
             stretch_int = _stretch_interest(
-                base=p + ic,
+                base=stretch_base,
                 annual_rate=annual_rate,
                 days=days,
                 period_len=period_len,
@@ -308,6 +377,12 @@ def compute_ledger(
                     "INTEREST",
                     f"Interest accrued ({cursor} to {effective_end})",
                     stretch_int,
+                    period_start=cursor,
+                    period_end=effective_end,
+                    bank_rate=bank_rate,
+                    annual_rate=annual_rate,
+                    interest_bearing_base=stretch_base,
+                    is_partial=not (is_complete and days == period_len),
                 )
 
         if is_complete:

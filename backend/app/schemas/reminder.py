@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.schemas.invoice import _validate_money
 
 ReminderTone = Literal["POLITE", "FIRM", "FORMAL"]
-ReminderLang = Literal["en", "hi", "gu"]
+ReminderLang = Literal["en", "hi", "gu", "mr"]
 ReminderChannel = Literal["email", "whatsapp"]
 PromiseSource = Literal["phone", "whatsapp", "email", "in_person", "other"]
 

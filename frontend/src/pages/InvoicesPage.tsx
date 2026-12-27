@@ -6,6 +6,7 @@ import { useBuyers } from "../api/hooks";
 import { useInvoices } from "../api/hooks/invoices";
 import type { InvoiceResponse } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { translateEnum } from "../lib/labels";
 import {
   DateText,
   EmptyState,
@@ -244,7 +245,7 @@ export function InvoicesPage() {
                 header: t("common.status"),
                 render: (r) => (
                   <StatusChip
-                    label={r.status ?? "DRAFT"}
+                    label={translateEnum(t, "invoiceStatus", r.status ?? "DRAFT")}
                     tone={invoiceStatusTone(r.status)}
                   />
                 ),
@@ -260,7 +261,7 @@ export function InvoicesPage() {
                     {r.invoice_number}
                   </Link>
                   <StatusChip
-                    label={r.status ?? "DRAFT"}
+                    label={translateEnum(t, "invoiceStatus", r.status ?? "DRAFT")}
                     tone={invoiceStatusTone(r.status)}
                   />
                 </div>

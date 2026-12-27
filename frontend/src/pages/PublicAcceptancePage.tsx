@@ -50,7 +50,9 @@ export function PublicAcceptancePage() {
   }, []);
 
   const currentLang = (
-    i18n.language === "hi" || i18n.language === "gu" ? i18n.language : "en"
+    i18n.language === "hi" || i18n.language === "gu" || i18n.language === "mr"
+      ? i18n.language
+      : "en"
   ) as SupportedLanguage;
   const showUnreviewed = !UI_TRANSLATION_REVIEWED[currentLang];
 
@@ -125,6 +127,7 @@ export function PublicAcceptancePage() {
               <option value="en">EN</option>
               <option value="hi">हिन्दी</option>
               <option value="gu">ગુજરાતી</option>
+              <option value="mr">मराठी</option>
             </select>
           </div>
         </div>

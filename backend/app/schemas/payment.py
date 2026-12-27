@@ -79,6 +79,7 @@ class PaymentAllocationResponse(BaseModel):
     id: uuid.UUID
     payment_id: uuid.UUID
     invoice_id: uuid.UUID
+    invoice_number: str | None = None
     amount: Decimal
     created_by: uuid.UUID | None
     created_at: datetime
@@ -169,6 +170,10 @@ class LedgerLineResponse(BaseModel):
     principal_after: Decimal
     interest_unpaid_after: Decimal
     balance_after: Decimal
+    period_start: date | None = None
+    period_end: date | None = None
+    applied_to_interest: Decimal | None = None
+    applied_to_principal: Decimal | None = None
 
 
 class InvoiceLedgerResponse(BaseModel):

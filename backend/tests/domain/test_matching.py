@@ -168,3 +168,30 @@ def test_matching_hypothesis_invariants(
     for s in res1:
         assert 0 <= s.score <= 100
         assert s.payment_id != uuid.UUID(int=30)
+
+
+def test_matching_cheque_whole_token_boundary() -> None:
+    cand = _cand(mode="cheque", cheque_number="123456", reference=None)
+
+    # Must NOT match inside E2E123456789012
+    c_sub = StatementCredit(
+        row_id=uuid.uuid4(),
+        txn_date=date(2026, 12, 5),
+        amount=Decimal("10000.00"),
+        narration="NEFT E2E123456789012",
+        refs=(),
+    )
+    res_sub = suggest_matches(c_sub, [cand])
+    assert all("Reference/cheque number matches" not in r for r in res_sub[0].reasons)
+
+    # Must match in "CHQ 123456" and "CHQ-123456-ABC"
+    for nar in ("CHQ 123456", "CHQ-123456-ABC"):
+        c_ok = StatementCredit(
+            row_id=uuid.uuid4(),
+            txn_date=date(2026, 12, 5),
+            amount=Decimal("10000.00"),
+            narration=nar,
+            refs=(),
+        )
+        res_ok = suggest_matches(c_ok, [cand])
+        assert any("Reference/cheque number matches" in r for r in res_ok[0].reasons)

@@ -10,7 +10,7 @@ _UDYAM_RE = re.compile(r"^UDYAM-[A-Z]{2}-[0-9]{2}-[0-9]{7}$")
 EnterpriseClass = Literal["micro", "small", "medium"]
 ActivityType = Literal["manufacturing", "services", "trading"]
 AssignableMemberRole = Literal["staff", "accountant"]
-ReminderLanguage = Literal["en", "hi", "gu"]
+ReminderLanguage = Literal["en", "hi", "gu", "mr"]
 _PHONE_RE = re.compile(r"^\+?[0-9]{8,15}$")
 
 

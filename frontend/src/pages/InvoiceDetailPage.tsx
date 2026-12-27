@@ -10,6 +10,7 @@ import {
   useInvoiceSummary,
 } from "../api/hooks/invoices";
 import { useAuth } from "../auth/AuthContext";
+import { translateEnum } from "../lib/labels";
 import {
   DateText,
   Dialog,
@@ -174,7 +175,7 @@ export function InvoiceDetailPage() {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold text-slate-900">{inv.invoice_number}</h1>
             <StatusChip
-              label={summary.status}
+              label={translateEnum(t, "invoiceStatus", summary.status)}
               tone={invoiceStatusTone(summary.status)}
             />
           </div>

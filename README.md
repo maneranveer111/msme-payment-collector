@@ -271,12 +271,12 @@ On exit (including `SIGINT`/`SIGTERM`), `scripts/e2e_backend.py` drops the throw
 - `/invoices/:id` — tabbed invoice detail (Overview with `as_of` picker, Interest & Ledger, Acceptance events & one-time buyer links, Documents with SHA-256 & manifest, Disputes, Adjustments, Reminders, Promises, Acknowledgements, and owner-only Write-off)
 - `/payments`, `/payments/new`, `/payments/:id` — payment list, idempotent recording (`Idempotency-Key`), cheque lifecycle actions, verification, reversal, allocations & FIFO auto-allocate, print-friendly receipt
 - `/statements` — bank statement CSV preview/import, row matching without auto-select, payment creation, ignore/unignore, file purge, and owner-only unmatched narration redaction (`owner`/`accountant` only; `staff` sees No Access)
-- `/reminders` and `/reminders/:id` — reminder drafts list, daily draft generation, unreviewed `hi`/`gu` template banner, masked recipients, plain-text message editing, approve/regenerate/cancel, email queue polling, and manual WhatsApp send confirmation
+- `/reminders` and `/reminders/:id` — reminder drafts list, daily draft generation, unreviewed `hi`/`gu`/`mr` template banner, masked recipients, plain-text message editing, approve/regenerate/cancel, email queue polling, and manual WhatsApp send confirmation
 - `/claims`, `/claims/new`, and `/claims/:id` — MSME ODR claim list, 4-step readiness wizard, ZIP pack generation polling, authenticated download, filed/event tracking, and close (`owner`/`accountant` only; `staff` sees No Access)
 - `/notifications` — full notifications page with unread filter and mark-read actions
 - `/settings` — Business profile (owner-editable), Members (owner add/remove), Bank accounts (4-digit last-4 only; `owner`/`accountant`), and Account language/logout
-- `/accept/:token` — public, no-login buyer receipt confirmation / objection page (`noindex,nofollow`, `no-referrer`, `en`/`hi`/`gu`)
-- `/unsubscribe/:token` — public, no-login buyer reminder opt-out page (`noindex,nofollow`, `no-referrer`, `en`/`hi`/`gu`)
+- `/accept/:token` — public, no-login buyer receipt confirmation / objection page (`noindex,nofollow`, `no-referrer`, `en`/`hi`/`gu`/`mr`)
+- `/unsubscribe/:token` — public, no-login buyer reminder opt-out page (`noindex,nofollow`, `no-referrer`, `en`/`hi`/`gu`/`mr`)
 - `*` — 404 Not Found and ErrorBoundary fallback
 
 ## Deploying

@@ -253,3 +253,57 @@ def test_me_preferences_endpoint_and_opt_out(client, db_session):
     )
     assert patch_res.status_code == 200
     assert patch_res.json()["digest_enabled"] is False
+
+
+def test_digest_marathi_localized_footer_and_business_setting(client) -> None:
+    from app.domain.digest import render_digest_email
+
+    subj, body = render_digest_email(
+        business_name="Marathi Works",
+        language="mr",
+        attention_count=2,
+        reminder_drafts=1,
+        overdue_count=1,
+        overdue_amount=Decimal("10000.00"),
+        missed_promises=0,
+        promises_due_7=0,
+        limitation_warn_count=0,
+        pending_cheques_gt_7d=0,
+        dashboard_url="https://app.example.com/dashboard",
+    )
+    assert "Marathi Works" in subj
+    assert "Settings > Account" not in body
+    assert "सेटिंग्ज > खाते" in body
+
+    reg = client.post(
+        "/auth/register",
+        json={
+            "email": "mr_biz@example.com",
+            "password": "StrongPassword123",
+            "full_name": "MR Owner",
+        },
+    )
+    assert reg.status_code == 201
+    tok = client.post(
+        "/auth/login",
+        json={"email": "mr_biz@example.com", "password": "StrongPassword123"},
+    ).json()["access_token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    biz = client.post(
+        "/businesses",
+        headers=h,
+        json={
+            "name": "MR Co",
+            "udyam_number": "",
+            "udyam_date": "2024-01-01",
+            "enterprise_class": "small",
+            "activity": "manufacturing",
+        },
+    ).json()
+    up = client.patch(
+        f"/businesses/{biz['id']}",
+        headers=h,
+        json={"reminder_language": "mr"},
+    )
+    assert up.status_code == 200
+    assert up.json()["reminder_language"] == "mr"

@@ -22,6 +22,8 @@ import {
   MoneyText,
   StatusChip,
 } from "../components/ui";
+import { formatMoney } from "../lib/format";
+import { translateEnum } from "../lib/labels";
 import { paymentStateTone } from "./PaymentsPage";
 
 export function PaymentDetailPage() {
@@ -167,8 +169,14 @@ export function PaymentDetailPage() {
             !payment.verified && (
               <button
                 type="button"
+                disabled={
+                  recordEvent.isPending ||
+                  allocateMut.isPending ||
+                  releaseMut.isPending ||
+                  autoAllocateMut.isPending
+                }
                 onClick={() => setVerifyOpen(true)}
-                className="min-h-11 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+                className="min-h-11 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
               >
                 {t("payments.verifyPayment")}
               </button>
@@ -177,8 +185,14 @@ export function PaymentDetailPage() {
           {canPrivileged && payment.state !== "REVERSED" && (
             <button
               type="button"
+              disabled={
+                recordEvent.isPending ||
+                allocateMut.isPending ||
+                releaseMut.isPending ||
+                autoAllocateMut.isPending
+              }
               onClick={() => setReverseOpen(true)}
-              className="min-h-11 rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+              className="min-h-11 rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
             >
               {t("payments.reversePayment")}
             </button>
@@ -211,8 +225,14 @@ export function PaymentDetailPage() {
             {payment.state === "RECEIVED" && (
               <button
                 type="button"
+                disabled={
+                  recordEvent.isPending ||
+                  allocateMut.isPending ||
+                  releaseMut.isPending ||
+                  autoAllocateMut.isPending
+                }
                 onClick={() => void handleEvent("deposited", payment.received_on)}
-                className="min-h-11 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white"
+                className="min-h-11 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
               >
                 {t("payments.markDeposited")}
               </button>
@@ -233,19 +253,31 @@ export function PaymentDetailPage() {
                 </div>
                 <button
                   type="button"
+                  disabled={
+                    recordEvent.isPending ||
+                    allocateMut.isPending ||
+                    releaseMut.isPending ||
+                    autoAllocateMut.isPending
+                  }
                   onClick={() => {
                     if (clearDate) void handleEvent("cleared", clearDate);
                   }}
-                  className="min-h-11 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white"
+                  className="min-h-11 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
                 >
                   {t("payments.markCleared")}
                 </button>
                 <button
                   type="button"
+                  disabled={
+                    recordEvent.isPending ||
+                    allocateMut.isPending ||
+                    releaseMut.isPending ||
+                    autoAllocateMut.isPending
+                  }
                   onClick={() =>
                     void handleEvent("bounced", clearDate || payment.received_on)
                   }
-                  className="min-h-11 rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700"
+                  className="min-h-11 rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 disabled:opacity-50"
                 >
                   {t("payments.markBounced")}
                 </button>
@@ -277,8 +309,14 @@ export function PaymentDetailPage() {
           {canPrivileged && payment.state === "EFFECTIVE" && (
             <button
               type="button"
+              disabled={
+                recordEvent.isPending ||
+                allocateMut.isPending ||
+                releaseMut.isPending ||
+                autoAllocateMut.isPending
+              }
               onClick={() => setAutoAllocOpen(true)}
-              className="min-h-11 rounded-lg border border-blue-700 px-3.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+              className="min-h-11 rounded-lg border border-blue-700 px-3.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
             >
               {t("payments.autoAllocate")}
             </button>
@@ -301,7 +339,7 @@ export function PaymentDetailPage() {
                     to={`/invoices/${al.invoice_id}`}
                     className="font-medium text-blue-700 hover:underline"
                   >
-                    {al.invoice_id}
+                    {al.invoice_number ?? al.invoice_id}
                   </Link>
                   <p className="text-xs text-slate-500">
                     <DateText value={al.created_at} />
@@ -312,6 +350,12 @@ export function PaymentDetailPage() {
                   {canPrivileged && (
                     <button
                       type="button"
+                      disabled={
+                        recordEvent.isPending ||
+                        allocateMut.isPending ||
+                        releaseMut.isPending ||
+                        autoAllocateMut.isPending
+                      }
                       onClick={() => {
                         setActionErr(null);
                         void releaseMut
@@ -324,7 +368,7 @@ export function PaymentDetailPage() {
                             )
                           );
                       }}
-                      className="min-h-11 rounded-lg border border-slate-300 px-3 py-1 text-xs"
+                      className="min-h-11 rounded-lg border border-slate-300 px-3 py-1 text-xs disabled:opacity-50"
                     >
                       {t("payments.release")}
                     </button>
@@ -350,7 +394,7 @@ export function PaymentDetailPage() {
                 <option value="">-- {t("payments.selectInvoice")} --</option>
                 {confirmedInvoices.map((inv) => (
                   <option key={inv.id} value={inv.id}>
-                    {inv.invoice_number} ({inv.total_amount})
+                    {inv.invoice_number} ({formatMoney(inv.total_amount)})
                   </option>
                 ))}
               </select>
@@ -371,8 +415,13 @@ export function PaymentDetailPage() {
             </div>
             <button
               type="submit"
-              disabled={allocateMut.isPending}
-              className="min-h-11 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white"
+              disabled={
+                recordEvent.isPending ||
+                allocateMut.isPending ||
+                releaseMut.isPending ||
+                autoAllocateMut.isPending
+              }
+              className="min-h-11 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
             >
               {t("payments.allocate")}
             </button>
@@ -386,7 +435,10 @@ export function PaymentDetailPage() {
           {(payment.events ?? []).map((ev) => (
             <li key={ev.id} className="py-2 flex justify-between">
               <span>
-                <StatusChip label={ev.kind} tone="blue" />{" "}
+                <StatusChip
+                  label={translateEnum(t, "paymentState", ev.kind.toUpperCase())}
+                  tone="blue"
+                />{" "}
                 {ev.note && <span className="text-xs text-slate-600">{ev.note}</span>}
               </span>
               <DateText value={ev.occurred_on} className="text-xs text-slate-500" />

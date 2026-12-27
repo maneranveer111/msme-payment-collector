@@ -6,6 +6,7 @@ import { useBuyers } from "../api/hooks";
 import { usePayments } from "../api/hooks/payments";
 import type { PaymentResponse } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { translateEnum } from "../lib/labels";
 import {
   DateText,
   EmptyState,
@@ -216,7 +217,10 @@ export function PaymentsPage() {
                 header: t("common.status"),
                 render: (r) => (
                   <div className="flex flex-wrap gap-1.5">
-                    <StatusChip label={r.state} tone={paymentStateTone(r.state)} />
+                    <StatusChip
+                      label={translateEnum(t, "paymentState", r.state)}
+                      tone={paymentStateTone(r.state)}
+                    />
                     <StatusChip
                       label={
                         r.verified
@@ -241,7 +245,10 @@ export function PaymentsPage() {
                   <MoneyText value={r.amount} className="font-bold text-slate-900" />
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <StatusChip label={r.state} tone={paymentStateTone(r.state)} />
+                  <StatusChip
+                    label={translateEnum(t, "paymentState", r.state)}
+                    tone={paymentStateTone(r.state)}
+                  />
                   <StatusChip
                     label={
                       r.verified

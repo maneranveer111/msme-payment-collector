@@ -85,7 +85,7 @@ export function SettingsPage() {
         activity: activity as "manufacturing" | "services" | "trading",
         contact_email: emailTrim || null,
         contact_phone: phoneTrim || null,
-        reminder_language: reminderLang as "en" | "hi" | "gu",
+        reminder_language: reminderLang as "en" | "hi" | "gu" | "mr",
       });
       await refreshMe();
       setProfileMsg(t("settings.profileSaved"));
@@ -258,6 +258,7 @@ export function SettingsPage() {
                   <option value="en">English</option>
                   <option value="hi">हिन्दी</option>
                   <option value="gu">ગુજરાતી</option>
+                  <option value="mr">मराठी</option>
                 </select>
               </div>
 
@@ -469,6 +470,7 @@ export function SettingsPage() {
               <option value="en">English</option>
               <option value="hi">हिन्दी</option>
               <option value="gu">ગુજરાતી</option>
+              <option value="mr">मराठी</option>
             </select>
           </div>
           <button

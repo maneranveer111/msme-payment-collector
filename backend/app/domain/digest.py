@@ -26,7 +26,7 @@ def render_digest_email(
     dashboard_url: str,
 ) -> tuple[str, str]:
     """Return (subject, plain_text_body) for the daily digest."""
-    lang = language if language in ("en", "hi", "gu") else "en"
+    lang = language if language in ("en", "hi", "gu", "mr") else "en"
     amt_str = format_inr(overdue_amount)
 
     if lang == "hi":
@@ -85,6 +85,36 @@ def render_digest_email(
                 f"ડેશબોર્ડ જુઓ: {dashboard_url}",
                 "",
                 "તમે સેટિંગ્સ > ખાતું માં જઈને આ ઇમેઇલ બંધ કરી શકો છો.",
+            ]
+        )
+        return subject, "\n".join(lines)
+
+    if lang == "mr":
+        subject = f"{business_name}: {attention_count} बाबींकडे लक्ष देणे आवश्यक आहे"
+        lines = [
+            f"{business_name} — दैनिक सारांश:",
+            "",
+        ]
+        if reminder_drafts > 0:
+            lines.append(f"- मंजुरीसाठी प्रलंबित स्मरणपत्र मसुदे: {reminder_drafts}")
+        if overdue_count > 0:
+            lines.append(f"- थकीत बिले: {overdue_count} (एकूण रक्कम: ₹{amt_str})")
+        if missed_promises > 0:
+            lines.append(f"- हुकलेली भरणा वचने: {missed_promises}")
+        if promises_due_7 > 0:
+            lines.append(f"- पुढील 7 दिवसांत देय वचने: {promises_due_7}")
+        if limitation_warn_count > 0:
+            lines.append(
+                f"- मुदत चेतावणी (90/30 दिवस किंवा कालबाह्य) मध्ये असलेली बिले: {limitation_warn_count}"
+            )
+        if pending_cheques_gt_7d > 0:
+            lines.append(f"- 7 दिवसांपेक्षा जास्त काळ प्रलंबित असलेले धनादेश: {pending_cheques_gt_7d}")
+        lines.extend(
+            [
+                "",
+                f"डॅशबोर्ड पहा: {dashboard_url}",
+                "",
+                "तुम्ही सेटिंग्ज > खाते मध्ये जाऊन हा ईमेल बंद करू शकता.",
             ]
         )
         return subject, "\n".join(lines)

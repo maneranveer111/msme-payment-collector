@@ -71,6 +71,7 @@ export function PublicUnsubscribePage() {
             <option value="en">EN</option>
             <option value="hi">हिन्दी</option>
             <option value="gu">ગુજરાતી</option>
+            <option value="mr">मराठी</option>
           </select>
         </div>
 

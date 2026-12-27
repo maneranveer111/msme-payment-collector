@@ -16,6 +16,7 @@ import i18n from "../i18n";
 import en from "../i18n/en.json";
 import gu from "../i18n/gu.json";
 import hi from "../i18n/hi.json";
+import mr from "../i18n/mr.json";
 
 const server = setupServer(
   http.post(`${API_BASE_URL}/auth/refresh`, () =>
@@ -123,8 +124,12 @@ describe("i18n, accessibility, and forbidden patterns", () => {
     expect(await screen.findByRole("heading", { name: "ડેશબોર્ડ" })).toBeInTheDocument();
     expect(screen.getByText(/મૂળ વક્તા દ્વારા સમીક્ષા/)).toBeInTheDocument();
 
+    await user.selectOptions(langSelect, "mr");
+    expect(await screen.findByRole("heading", { name: "डॅशबोर्ड" })).toBeInTheDocument();
+    expect(screen.getByText(/मूळ भाषिकाने तपासलेले नाही/)).toBeInTheDocument();
+
     // Missing key falls back cleanly without crashing
-    expect(i18n.t("app.name")).toBe("એમએસએમઈ પેમેન્ટ કલેક્ટર");
+    expect(i18n.t("app.name")).toBe("MSME पेमेंट कलेक्टर");
   });
 
   it("verifies every static t('...') key in src exists in en.json", () => {
@@ -145,7 +150,7 @@ describe("i18n, accessibility, and forbidden patterns", () => {
     expect(missing).toEqual([]);
   });
 
-  it("verifies every key in en.json is present and non-empty in hi.json and gu.json", () => {
+  it("verifies every key in en.json is present and non-empty in hi.json, gu.json and mr.json", () => {
     const collectLeafKeys = (
       obj: Record<string, unknown>,
       prefix = ""
@@ -174,14 +179,18 @@ describe("i18n, accessibility, and forbidden patterns", () => {
     const enKeys = collectLeafKeys(en as unknown as Record<string, unknown>);
     const missingHi: string[] = [];
     const missingGu: string[] = [];
+    const missingMr: string[] = [];
     for (const k of enKeys) {
       const hv = getVal(hi as unknown as Record<string, unknown>, k);
       if (typeof hv !== "string" || hv.trim().length === 0) missingHi.push(k);
       const gv = getVal(gu as unknown as Record<string, unknown>, k);
       if (typeof gv !== "string" || gv.trim().length === 0) missingGu.push(k);
+      const mv = getVal(mr as unknown as Record<string, unknown>, k);
+      if (typeof mv !== "string" || mv.trim().length === 0) missingMr.push(k);
     }
     expect(missingHi).toEqual([]);
     expect(missingGu).toEqual([]);
+    expect(missingMr).toEqual([]);
   });
 
   it("has no forbidden patterns (dangerouslySetInnerHTML, eval, parseFloat, Number() in src", () => {

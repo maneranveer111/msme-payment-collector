@@ -1,3 +1,4 @@
+import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -41,6 +42,12 @@ class Suggestion:
 _ELIGIBLE_STATES = {"EFFECTIVE", "DEPOSITED", "RECEIVED"}
 
 
+def _contains_token(narration_upper: str, token_upper: str) -> bool:
+    return bool(
+        re.search(rf"(?<![A-Z0-9]){re.escape(token_upper)}(?![A-Z0-9])", narration_upper)
+    )
+
+
 def suggest_matches(
     credit: StatementCredit, candidates: Sequence[PaymentCandidate]
 ) -> list[Suggestion]:
@@ -73,7 +80,7 @@ def suggest_matches(
         for cand_ref in (cand.reference, cand.cheque_number):
             if cand_ref and cand_ref.strip():
                 cr = cand_ref.strip().upper()
-                if cr in refs_upper or cr in narration_upper:
+                if cr in refs_upper or _contains_token(narration_upper, cr):
                     ref_matched = True
                     break
         if ref_matched:

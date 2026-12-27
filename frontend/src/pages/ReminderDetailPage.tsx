@@ -14,6 +14,7 @@ import {
   useTemplateReview,
 } from "../api/hooks/reminders";
 import { useAuth } from "../auth/AuthContext";
+import { translateEnum } from "../lib/labels";
 import {
   DateText,
   ErrorNotice,
@@ -200,8 +201,13 @@ export function ReminderDetailPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold text-slate-900">{r.step}</h1>
-            <StatusChip label={r.status} tone={reminderStatusTone(r.status)} />
+            <h1 className="text-2xl font-bold text-slate-900">
+              {translateEnum(t, "reminderStep", r.step)}
+            </h1>
+            <StatusChip
+              label={translateEnum(t, "reminderStatus", r.status)}
+              tone={reminderStatusTone(r.status)}
+            />
           </div>
           <p className="text-xs text-slate-600">
             <Link to={`/invoices/${r.invoice_id}`} className="text-blue-700 hover:underline">
@@ -421,7 +427,7 @@ export function ReminderDetailPage() {
       {r.events && r.events.length > 0 && (
         <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-2">
           <h2 className="text-sm font-semibold text-slate-900">
-            {t("claims.eventsTimeline")}
+            {t("reminders.eventsTitle")}
           </h2>
           <ul className="divide-y divide-slate-100 text-xs">
             {r.events.map((ev) => (

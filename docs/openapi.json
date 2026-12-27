@@ -7681,7 +7681,8 @@
                 "enum": [
                   "en",
                   "hi",
-                  "gu"
+                  "gu",
+                  "mr"
                 ]
               },
               {
@@ -9645,6 +9646,135 @@
         ],
         "title": "InterestScheduleResponse"
       },
+      "InterestWorkingRowResponse": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "line_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Line Date"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "bank_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Rate"
+          },
+          "annual_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Rate"
+          },
+          "interest_bearing_base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interest Bearing Base"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "is_partial": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Partial"
+          },
+          "applied_to_interest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied To Interest"
+          },
+          "applied_to_principal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied To Principal"
+          },
+          "principal_after": {
+            "type": "string",
+            "title": "Principal After"
+          },
+          "interest_unpaid_after": {
+            "type": "string",
+            "title": "Interest Unpaid After"
+          },
+          "balance_after": {
+            "type": "string",
+            "title": "Balance After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "line_date",
+          "amount",
+          "principal_after",
+          "interest_unpaid_after",
+          "balance_after"
+        ],
+        "title": "InterestWorkingRowResponse"
+      },
       "InvoiceCancelRequest": {
         "properties": {
           "reason": {
@@ -10431,6 +10561,13 @@
                 "type": "null"
               }
             ]
+          },
+          "interest_working": {
+            "items": {
+              "$ref": "#/components/schemas/InterestWorkingRowResponse"
+            },
+            "type": "array",
+            "title": "Interest Working"
           }
         },
         "type": "object",
@@ -10685,6 +10822,52 @@
           "balance_after": {
             "type": "string",
             "title": "Balance After"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "applied_to_interest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied To Interest"
+          },
+          "applied_to_principal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied To Principal"
           }
         },
         "type": "object",
@@ -11101,6 +11284,17 @@
             "type": "string",
             "format": "uuid",
             "title": "Invoice Id"
+          },
+          "invoice_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Number"
           },
           "amount": {
             "type": "string",
@@ -12171,7 +12365,8 @@
             "enum": [
               "en",
               "hi",
-              "gu"
+              "gu",
+              "mr"
             ],
             "title": "Language",
             "default": "en"
@@ -12342,7 +12537,8 @@
             "enum": [
               "en",
               "hi",
-              "gu"
+              "gu",
+              "mr"
             ],
             "title": "Language",
             "default": "en"

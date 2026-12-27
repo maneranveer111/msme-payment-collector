@@ -90,6 +90,23 @@ def _build_payment_response(
     alloc_total = sum((a.amount for a in allocations), Decimal("0.00")).quantize(
         Decimal("0.01")
     )
+    alloc_items: list[PaymentAllocationResponse] = []
+    if include_details and allocations:
+        inv_ids = list({a.invoice_id for a in allocations})
+        inv_num_map = {
+            row[0]: row[1]
+            for row in db.execute(
+                select(Invoice.id, Invoice.invoice_number).where(
+                    Invoice.business_id == payment.business_id,
+                    Invoice.id.in_(inv_ids),
+                )
+            ).all()
+        }
+        for a in allocations:
+            item = PaymentAllocationResponse.model_validate(a)
+            item.invoice_number = inv_num_map.get(a.invoice_id)
+            alloc_items.append(item)
+
     return PaymentResponse(
         id=payment.id,
         business_id=payment.business_id,
@@ -111,9 +128,7 @@ def _build_payment_response(
         events=[PaymentEventResponse.model_validate(e) for e in events]
         if include_details
         else [],
-        allocations=[PaymentAllocationResponse.model_validate(a) for a in allocations]
-        if include_details
-        else [],
+        allocations=alloc_items,
         created_at=payment.created_at,
     )
 
@@ -431,6 +446,11 @@ def record_payment_event(
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Cannot deposit a reversed payment",
+            )
+        if info.has_deposited:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cheque is already deposited",
             )
         if info.has_cleared or info.has_bounced:
             raise HTTPException(
@@ -1108,6 +1128,10 @@ def get_invoice_ledger(
                 principal_after=ln.principal_after,
                 interest_unpaid_after=ln.interest_unpaid_after,
                 balance_after=ln.balance_after,
+                period_start=ln.period_start,
+                period_end=ln.period_end,
+                applied_to_interest=ln.applied_to_interest,
+                applied_to_principal=ln.applied_to_principal,
             )
             for ln in led.lines
         ],

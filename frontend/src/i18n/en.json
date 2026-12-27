@@ -311,6 +311,13 @@
     "balanceAfter": "Balance after",
     "noInterestRows": "No interest rows for this date.",
     "noLedgerLines": "No ledger lines yet.",
+    "interestBase": "Base",
+    "periodType": "Period",
+    "appliedSplit": "Applied (Int / Prin)",
+    "ledgerDescInterest": "Interest accrued ({{start}} to {{end}})",
+    "ledgerDescPayment": "Payment applied (Int ₹{{int}} / Prin ₹{{prin}})",
+    "ledgerDescAdjustment": "Principal adjustment",
+    "ledgerDescWaiver": "Interest waiver",
     "acceptanceEvents": "Acceptance events",
     "recordEvent": "Record event",
     "eventKind": "Event kind",
@@ -486,7 +493,8 @@
     "newReminder": "New reminder",
     "preview": "Preview",
     "createDraft": "Create draft",
-    "noReminders": "No reminders found."
+    "noReminders": "No reminders found.",
+    "eventsTitle": "Reminder events"
   },
   "promises": {
     "title": "Payment promises",
@@ -535,7 +543,77 @@
     "unverifiedRatesWarning": "One or more bank rates used in this claim are unverified. Verify against official RBI notifications before filing.",
     "noClaims": "No claims found.",
     "eventsTimeline": "Claim events",
-    "snapshotSummary": "Snapshot summary"
+    "snapshotSummary": "Snapshot summary",
+    "invoiceCount": "Invoices",
+    "totalBalanceDue": "Total balance due",
+    "asOfDate": "As-of date"
+  },
+  "enums": {
+    "invoiceStatus": {
+      "DRAFT": "Draft",
+      "AWAITING_ACCEPTANCE": "Awaiting acceptance",
+      "ACCEPTED_NOT_DUE": "Accepted (not due)",
+      "OVERDUE": "Overdue",
+      "PART_PAID": "Part paid",
+      "DISPUTED": "Disputed",
+      "SETTLED": "Settled",
+      "WRITTEN_OFF": "Written off",
+      "CLAIM_FILED": "Claim filed",
+      "CANCELLED": "Cancelled"
+    },
+    "paymentState": {
+      "RECEIVED": "Received",
+      "DEPOSITED": "Deposited",
+      "EFFECTIVE": "Effective",
+      "BOUNCED": "Bounced",
+      "REVERSED": "Reversed"
+    },
+    "paymentVerification": {
+      "verified": "Verified",
+      "unverified": "Unverified"
+    },
+    "reminderStep": {
+      "PRE_DUE": "Pre-due",
+      "OVERDUE_1": "1+ days overdue",
+      "OVERDUE_7": "7+ days overdue",
+      "OVERDUE_15": "15+ days overdue",
+      "OVERDUE_30": "30+ days overdue",
+      "OVERDUE_60": "60+ days overdue",
+      "PROMISE_MISSED": "Promise missed"
+    },
+    "reminderStatus": {
+      "draft": "Draft",
+      "approved": "Approved",
+      "sent": "Sent",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "claimStatus": {
+      "draft": "Draft",
+      "generating": "Generating",
+      "ready": "Ready",
+      "failed": "Failed",
+      "filed": "Filed",
+      "closed": "Closed"
+    },
+    "statementRowState": {
+      "not_applicable": "Not applicable",
+      "unmatched": "Unmatched",
+      "matched": "Matched",
+      "ignored": "Ignored"
+    },
+    "ledgerKind": {
+      "INTEREST": "Interest",
+      "PAYMENT": "Payment",
+      "PRINCIPAL_ADJUSTMENT": "Adjustment",
+      "INTEREST_WAIVER": "Waiver",
+      "ADJUSTMENT": "Adjustment",
+      "WAIVER": "Waiver"
+    },
+    "periodType": {
+      "full": "Full",
+      "partial": "Partial"
+    }
   },
   "publicUnsubscribe": {
     "title": "Reminder Preferences",

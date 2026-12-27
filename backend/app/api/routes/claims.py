@@ -25,10 +25,10 @@ from app.core.rates_loader import load_rate_table
 from app.core.storage import get_storage_backend
 from app.db.session import get_db
 from app.domain.eligibility import Eligibility
-from app.domain.interest import PartialPeriodMethod, compute_interest_schedule
 from app.domain.limitation import LimitationStatus, compute_limitation
 from app.jobs.runner import enqueue
 from app.jobs.scheduler import in_process_scheduler
+from app.models.acceptance import AcceptanceEvent
 from app.models.buyer import Buyer
 from app.models.claim import Claim, ClaimEvent, ClaimInvoice, DebtAcknowledgement
 from app.models.document import Document
@@ -36,6 +36,7 @@ from app.models.invoice import Invoice
 from app.models.payment import Adjustment, AdjustmentVoid, Payment, PaymentAllocation, PaymentEvent
 from app.models.interest_rate import InterestRate
 from app.models.reminder import Reminder
+from app.models.statement import StatementRow, StatementRowDecision
 from app.schemas.claim import (
     ClaimCloseRequest,
     ClaimCreateRequest,
@@ -269,39 +270,50 @@ def _evaluate_readiness(
         if sent_count == 0:
             warnings.append("No sent reminders recorded for this invoice")
 
-        sched_rows_snap: list[dict[str, Any]] = []
-        if not blockers and bundle is not None and bundle.interest_start is not None:
-            rate_table = load_rate_table(db)
-            sched = compute_interest_schedule(
-                principal=bundle.principal_base,
-                interest_start_date=bundle.interest_start,
-                as_of_date=as_of,
-                rate_table=rate_table,
-                partial_method=PartialPeriodMethod(bundle.partial_period_method),
-            )
-            for r in sched.rows:
-                sched_rows_snap.append(
+        working_snap: list[dict[str, Any]] = []
+        if not blockers and bundle is not None and bundle.ledger is not None:
+            for ln in bundle.ledger.lines:
+                working_snap.append(
                     {
-                        "period_start": r.period_start.isoformat(),
-                        "period_end": r.period_end.isoformat(),
-                        "bank_rate": str(r.bank_rate),
-                        "annual_rate": str(r.annual_rate),
-                        "opening_balance": str(r.opening_balance),
-                        "interest": str(r.interest),
-                        "closing_balance": str(r.closing_balance),
-                        "is_partial": r.is_partial,
+                        "kind": ln.kind,
+                        "line_date": ln.line_date.isoformat(),
+                        "period_start": ln.period_start.isoformat() if ln.period_start else None,
+                        "period_end": ln.period_end.isoformat() if ln.period_end else None,
+                        "bank_rate": str(ln.bank_rate) if ln.bank_rate is not None else None,
+                        "annual_rate": str(ln.annual_rate) if ln.annual_rate is not None else None,
+                        "interest_bearing_base": (
+                            str(ln.interest_bearing_base)
+                            if ln.interest_bearing_base is not None
+                            else None
+                        ),
+                        "amount": str(ln.amount),
+                        "is_partial": ln.is_partial,
+                        "applied_to_interest": (
+                            str(ln.applied_to_interest)
+                            if ln.applied_to_interest is not None
+                            else None
+                        ),
+                        "applied_to_principal": (
+                            str(ln.applied_to_principal)
+                            if ln.applied_to_principal is not None
+                            else None
+                        ),
+                        "principal_after": str(ln.principal_after),
+                        "interest_unpaid_after": str(ln.interest_unpaid_after),
+                        "balance_after": str(ln.balance_after),
                     }
                 )
-                matching = [
-                    rt for rt in all_rates if rt.effective_from <= r.period_start
-                ]
-                if matching:
-                    latest = matching[-1]
-                    used_rate_dates.add(latest.effective_from)
-                    if not latest.verified:
-                        warnings.append(
-                            f"Bank rate {latest.bank_rate}% (effective {latest.effective_from}) is unverified"
-                        )
+                if ln.kind == "INTEREST" and ln.period_start is not None:
+                    matching = [
+                        rt for rt in all_rates if rt.effective_from <= ln.period_start
+                    ]
+                    if matching:
+                        latest = matching[-1]
+                        used_rate_dates.add(latest.effective_from)
+                        if not latest.verified:
+                            warnings.append(
+                                f"Bank rate {latest.bank_rate}% (effective {latest.effective_from}) is unverified"
+                            )
 
         items.append(
             InvoiceReadinessItem(
@@ -348,13 +360,41 @@ def _evaluate_readiness(
                 )
                 pinfo = derive_payment_status(pmt, pevs)
                 if pinfo.state == DerivedPaymentState.EFFECTIVE and pinfo.effective_on:
+                    matched_stmt_date = db.execute(
+                        select(StatementRow.txn_date)
+                        .join(
+                            StatementRowDecision,
+                            StatementRowDecision.row_id == StatementRow.id,
+                        )
+                        .where(
+                            StatementRowDecision.business_id == ctx.business.id,
+                            StatementRowDecision.payment_id == pmt.id,
+                            StatementRowDecision.decision.in_(("matched", "created_payment")),
+                        )
+                        .order_by(StatementRowDecision.decided_at.desc())
+                        .limit(1)
+                    ).scalar_one_or_none()
+                    verified_dates = [
+                        ev.occurred_on for ev in pevs if ev.kind == "verified"
+                    ]
                     payments_snap.append(
                         {
                             "payment_id": str(pmt.id),
                             "mode": pmt.mode,
+                            "received_on": pmt.received_on.isoformat(),
                             "effective_on": pinfo.effective_on.isoformat(),
                             "amount": str(net_amt),
                             "reference": pmt.reference,
+                            "cheque_number": pmt.cheque_number,
+                            "bank_name": pmt.bank_name,
+                            "state": pinfo.state.value,
+                            "verified": pinfo.verified,
+                            "verified_date": max(verified_dates).isoformat()
+                            if verified_dates
+                            else None,
+                            "matched_statement_date": matched_stmt_date.isoformat()
+                            if matched_stmt_date
+                            else None,
                         }
                     )
 
@@ -388,6 +428,40 @@ def _evaluate_readiness(
                 if a.id not in voided_ids
             ]
 
+            acc_events = (
+                db.execute(
+                    select(AcceptanceEvent).where(
+                        AcceptanceEvent.business_id == ctx.business.id,
+                        AcceptanceEvent.invoice_id == inv.id,
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            delivery_dt = inv.delivery_date or inv.supply_date
+            obj_dates = [
+                ae.occurred_on for ae in acc_events if ae.kind == "objection_raised"
+            ]
+            first_obj = min(obj_dates) if obj_dates else None
+            if (
+                first_obj is not None
+                and 0 <= (first_obj - delivery_dt).days <= 15
+                and bundle.acceptance_date is not None
+            ):
+                acc_basis = f"end of written objection on {bundle.acceptance_date.strftime('%d/%m/%Y')}"
+            elif bundle.acceptance_date is not None:
+                acc_basis = f"deemed from delivery date {delivery_dt.strftime('%d/%m/%Y')}"
+            else:
+                acc_basis = "unremoved written objection"
+            conf_dates = [
+                ae.occurred_on for ae in acc_events if ae.kind == "buyer_confirmed"
+            ]
+            if conf_dates:
+                acc_basis += (
+                    f"; buyer confirmed on {min(conf_dates).strftime('%d/%m/%Y')}; "
+                    "evidence of receipt, does not change the acceptance date"
+                )
+
             snapshot_invoices.append(
                 {
                     "invoice_id": str(inv.id),
@@ -397,6 +471,7 @@ def _evaluate_readiness(
                     "acceptance_date": bundle.acceptance_date.isoformat()
                     if bundle.acceptance_date
                     else None,
+                    "acceptance_basis": acc_basis,
                     "appointed_day": bundle.appointed_day.isoformat()
                     if bundle.appointed_day
                     else None,
@@ -413,7 +488,7 @@ def _evaluate_readiness(
                     "principal_remaining": str(bundle.ledger.principal_remaining),
                     "interest_unpaid": str(bundle.ledger.interest_unpaid_total),
                     "balance_due": str(bundle.ledger.balance_due),
-                    "interest_rows": sched_rows_snap,
+                    "interest_working": working_snap,
                     "payments": payments_snap,
                     "adjustments": adjs_snap,
                     "eligibility": {"eligibility": elig.value, "reasons": elig_reasons},

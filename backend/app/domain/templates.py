@@ -12,6 +12,7 @@ class Language(str, Enum):
     EN = "en"
     HI = "hi"
     GU = "gu"
+    MR = "mr"
 
 
 class Channel(str, Enum):
@@ -24,6 +25,7 @@ TEMPLATE_REVIEW: dict[str, bool] = {
     "en": True,
     "hi": False,
     "gu": False,
+    "mr": False,
 }
 
 _FORBIDDEN_EN_STEMS = (
@@ -54,6 +56,15 @@ _FORBIDDEN_INDIC = (
     "ગુનાહિત",
     "બદનામ",
     "ધમકી",
+    # Marathi equivalents
+    "अटक",
+    "पोलीस",
+    "तुरुंग",
+    "गुन्हेगार",
+    "काळी यादी",
+    "बदनामी",
+    "लाज",
+    "छळ",
 )
 
 
@@ -134,19 +145,31 @@ def _wrap_html(subject: str, text_body: str) -> str:
     )
 
 
+def _fmt_date(d: date) -> str:
+    return d.strftime("%d/%m/%Y")
+
+
 def _format_contact(p: ReminderParams) -> str:
     if p.contact_name and p.contact_phone:
         return f"{p.contact_name} ({p.contact_phone})"
     return p.contact_name or p.contact_phone or p.business_name
 
 
+def _signature(p: ReminderParams) -> str:
+    contact = _format_contact(p)
+    if contact == p.business_name:
+        return p.business_name
+    return f"{contact}\n{p.business_name}"
+
+
 def _render_en(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, str]:
     amt = format_inr(p.amount_due)
     interest = format_inr(p.interest_to_date)
-    due_str = p.appointed_day.isoformat() if p.appointed_day else "per agreed terms"
-    inv_dt_str = p.invoice_date.isoformat()
-    deadline_str = p.deadline_date.isoformat() if p.deadline_date else "7 days from this notice"
+    due_str = _fmt_date(p.appointed_day) if p.appointed_day else "per agreed terms"
+    inv_dt_str = _fmt_date(p.invoice_date)
+    deadline_str = _fmt_date(p.deadline_date) if p.deadline_date else "7 days from this notice"
     contact = _format_contact(p)
+    sig = _signature(p)
 
     dispute_note = ""
     if p.disputed_amount is not None and p.disputed_amount > Decimal("0.00"):
@@ -174,7 +197,7 @@ def _render_en(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
                 f"{dispute_note}\n\n"
                 "We would appreciate it if you could confirm the expected payment date or share payment details. "
                 f"{ignore_line}\n\n"
-                f"Regards,\n{contact}\n{p.business_name}"
+                f"Regards,\n{sig}"
             )
         return subject, text
 
@@ -204,7 +227,7 @@ def _render_en(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
                 f"{legal_s15_s16}"
                 f"{dispute_note}\n\n"
                 f"Please arrange remittance at the earliest and share the payment reference. {ignore_line}\n\n"
-                f"Regards,\n{contact}\n{p.business_name}"
+                f"Regards,\n{sig}"
             )
         return subject, text
 
@@ -245,7 +268,7 @@ def _render_en(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
             f"{legal_formal}"
             f"{dispute_note}\n\n"
             f"Please settle the dues by {deadline_str}. {ignore_line}\n\n"
-            f"Regards,\n{contact}\n{p.business_name}"
+            f"Regards,\n{sig}"
         )
     return subject, text
 
@@ -253,9 +276,11 @@ def _render_en(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
 def _render_hi(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, str]:
     amt = format_inr(p.amount_due)
     interest = format_inr(p.interest_to_date)
-    due_str = p.appointed_day.isoformat() if p.appointed_day else "निर्धारित तिथि"
-    deadline_str = p.deadline_date.isoformat() if p.deadline_date else "7 दिनों के भीतर"
+    due_str = _fmt_date(p.appointed_day) if p.appointed_day else "निर्धारित तिथि"
+    inv_dt_str = _fmt_date(p.invoice_date)
+    deadline_str = _fmt_date(p.deadline_date) if p.deadline_date else "7 दिनों के भीतर"
     contact = _format_contact(p)
+    sig = _signature(p)
 
     dispute_note = ""
     if p.disputed_amount is not None and p.disputed_amount > Decimal("0.00"):
@@ -270,7 +295,7 @@ def _render_hi(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
         subject = f"भुगतान अनुस्मारक: चालान {p.invoice_number} (₹{amt})"
         text = (
             f"नमस्ते {p.buyer_name},\n\n"
-            f"{p.business_name} की ओर से चालान {p.invoice_number} (दिनांक {p.invoice_date.isoformat()}, "
+            f"{p.business_name} की ओर से चालान {p.invoice_number} (दिनांक {inv_dt_str}, "
             f"देय तिथि {due_str}) के ₹{amt} के भुगतान हेतु विनम्र अनुस्मारक।"
             f"{dispute_note}\n\n"
             f"कृपया भुगतान की संभावित तिथि की पुष्टि करें। {ignore_line} संपर्क: {contact}।"
@@ -316,7 +341,7 @@ def _render_hi(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
             f"केवल वास्तविक भुगतान पर ही मिल सकती है (कृपया अपने कर सलाहकार से परामर्श लें)।{msme1}"
             f"{dispute_note}\n\n"
             f"{ignore_line}\n\n"
-            f"सादर,\n{contact}\n{p.business_name}"
+            f"सादर,\n{sig}"
         )
     return subject, text
 
@@ -324,9 +349,11 @@ def _render_hi(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
 def _render_gu(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, str]:
     amt = format_inr(p.amount_due)
     interest = format_inr(p.interest_to_date)
-    due_str = p.appointed_day.isoformat() if p.appointed_day else "નિયત તારીખ"
-    deadline_str = p.deadline_date.isoformat() if p.deadline_date else "7 દિવસમાં"
+    due_str = _fmt_date(p.appointed_day) if p.appointed_day else "નિયત તારીખ"
+    inv_dt_str = _fmt_date(p.invoice_date)
+    deadline_str = _fmt_date(p.deadline_date) if p.deadline_date else "7 દિવસમાં"
     contact = _format_contact(p)
+    sig = _signature(p)
 
     dispute_note = ""
     if p.disputed_amount is not None and p.disputed_amount > Decimal("0.00"):
@@ -341,7 +368,7 @@ def _render_gu(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
         subject = f"ચુકવણી રિમાઇન્ડર: ઇન્વોઇસ {p.invoice_number} (₹{amt})"
         text = (
             f"નમસ્તે {p.buyer_name},\n\n"
-            f"{p.business_name} તરફથી ઇન્વોઇસ {p.invoice_number} (તારીખ {p.invoice_date.isoformat()}, "
+            f"{p.business_name} તરફથી ઇન્વોઇસ {p.invoice_number} (તારીખ {inv_dt_str}, "
             f"નિયત તારીખ {due_str}) ની બાકી રકમ ₹{amt} માટે વિનમ્ર રિમાઇન્ડર."
             f"{dispute_note}\n\n"
             f"કૃપા કરીને ચુકવણીની તારીખ જણાવશો. {ignore_line} સંપર્ક: {contact}."
@@ -386,7 +413,80 @@ def _render_gu(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, st
             f"માત્ર વાસ્તવિક ચુકવણી પર જ મળી શકે છે (કૃપા કરીને તમારા કર સલાહકારની સલાહ લો).{msme1}"
             f"{dispute_note}\n\n"
             f"{ignore_line}\n\n"
-            f"આભાર,\n{contact}\n{p.business_name}"
+            f"આભાર,\n{sig}"
+        )
+    return subject, text
+
+
+def _render_mr(tone: Tone, channel: Channel, p: ReminderParams) -> tuple[str, str]:
+    amt = format_inr(p.amount_due)
+    interest = format_inr(p.interest_to_date)
+    due_str = _fmt_date(p.appointed_day) if p.appointed_day else "निश्चित तारीख"
+    inv_dt_str = _fmt_date(p.invoice_date)
+    deadline_str = _fmt_date(p.deadline_date) if p.deadline_date else "7 दिवसांत"
+    contact = _format_contact(p)
+    sig = _signature(p)
+
+    dispute_note = ""
+    if p.disputed_amount is not None and p.disputed_amount > Decimal("0.00"):
+        dispute_note = (
+            f"\n\nटीप: वादग्रस्त रक्कम ₹{format_inr(p.disputed_amount)} सध्या मागितली जात नाही; "
+            "केवळ बिन-वादग्रस्त रकमेची विनंती आहे."
+        )
+
+    ignore_line = "जर तुम्ही हा भरणा आधीच केला असेल, तर कृपया या संदेशाकडे दुर्लक्ष करा आणि भरण्याचा संदर्भ शेअर करा."
+
+    if tone == Tone.POLITE:
+        subject = f"भरणा स्मरणपत्र: बिल {p.invoice_number} (₹{amt})"
+        text = (
+            f"नमस्कार {p.buyer_name},\n\n"
+            f"{p.business_name} तर्फे बिल {p.invoice_number} (दिनांक {inv_dt_str}, "
+            f"देय तारीख {due_str}) ची बाकी रक्कम ₹{amt} साठी नम्र स्मरणपत्र."
+            f"{dispute_note}\n\n"
+            f"कृपया भरण्याची तारीख कळवावी. {ignore_line} संपर्क: {contact}."
+        )
+        return subject, text
+
+    if tone == Tone.FIRM:
+        subject = f"थकीत भरणा सूचना: बिल {p.invoice_number} (₹{amt})"
+        # VERIFY (CA/lawyer)
+        text = (
+            f"प्रिय {p.buyer_name},\n\n"
+            f"{p.business_name} चे बिल {p.invoice_number} (देय तारीख {due_str}) {p.days_overdue} दिवसांपासून थकीत आहे. "
+            f"बाकी रक्कम: ₹{amt}. MSMED कायदा, 2006 कलम 15 नुसार स्वीकृतीपासून 45 दिवसांत भरणा आवश्यक आहे "
+            f"आणि कलम 16 नुसार RBI बँक दराच्या तिप्पट मासिक चक्रवाढ व्याज लागू होते (आतापर्यंतचे व्याज: ₹{interest})."
+            f"{dispute_note}\n\n"
+            f"कृपया त्वरित भरणा करावा. {ignore_line} संपर्क: {contact}."
+        )
+        return subject, text
+
+    subject = f"औपचारिक भरणा सूचना: बिल {p.invoice_number} (₹{amt})"
+    # VERIFY (CA/lawyer)
+    msme1 = (
+        " 45 दिवसांपेक्षा जास्त थकबाकी असलेल्या कंपन्यांना फॉर्म MSME-1 रिपोर्टिंग लागू होऊ शकते."
+        if p.buyer_type == "company"
+        else ""
+    )
+    if channel == Channel.WHATSAPP:
+        text = (
+            f"प्रिय {p.buyer_name},\n"
+            f"बिल {p.invoice_number} ({p.business_name}, देय {due_str}, {p.days_overdue} दिवस थकीत) चे ₹{amt} "
+            f"(व्याज ₹{interest}) {deadline_str} पर्यंत न भरल्यास आम्ही MSME सुविधा परिषदेकडे अर्ज करू शकतो. "
+            "आयकर कायदा 2025 कलम 37(2)(g) बाबत आपल्या कर सल्लागारांचा सल्ला घ्या."
+            f"{dispute_note} {ignore_line} संपर्क: {contact}."
+        )
+    else:
+        text = (
+            f"प्रिय {p.buyer_name},\n\n"
+            f"{p.business_name} च्या बिल {p.invoice_number} (देय तारीख {due_str}) चे ₹{amt} "
+            f"{p.days_overdue} दिवसांपासून थकीत आहेत. कलम 15 आणि 16 (MSMED कायदा, 2006) नुसार "
+            f"आतापर्यंतचे व्याज ₹{interest} आहे. {deadline_str} पर्यंत भरणा न मिळाल्यास आम्ही "
+            "MSME सुविधा परिषदेकडे अर्ज करू शकतो.\n\n"
+            "आयकर कायदा, 2025 कलम 37(2)(g) अंतर्गत सूक्ष्म व लघु उद्योगांना देय थकीत रकमेची वजावट "
+            f"केवळ प्रत्यक्ष भरणा केल्यावरच मिळू शकते (कृपया कर सल्लागारांचा सल्ला घ्या).{msme1}"
+            f"{dispute_note}\n\n"
+            f"{ignore_line}\n\n"
+            f"आपला विश्वासू,\n{sig}"
         )
     return subject, text
 
@@ -397,13 +497,15 @@ def render_reminder(
     channel: Channel,
     params: ReminderParams,
 ) -> RenderedMessage:
-    """Render a deterministic, compliant reminder message in en, hi, or gu."""
+    """Render a deterministic, compliant reminder message in en, hi, gu, or mr."""
     if language == Language.EN:
         subject, text = _render_en(tone, channel, params)
     elif language == Language.HI:
         subject, text = _render_hi(tone, channel, params)
     elif language == Language.GU:
         subject, text = _render_gu(tone, channel, params)
+    elif language == Language.MR:
+        subject, text = _render_mr(tone, channel, params)
     else:
         raise ValueError(f"Unsupported language: {language}")
 

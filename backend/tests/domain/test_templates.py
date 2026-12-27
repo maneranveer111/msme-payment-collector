@@ -145,3 +145,41 @@ def test_forbidden_word_stem_checker_flags_abusive_sentences(sentence: str) -> N
 
 def test_forbidden_word_stem_checker_allows_confirm() -> None:
     assert find_forbidden_words("please confirm the payment date") == []
+
+
+def test_marathi_templates_ddmmyyyy_inr_escaping_and_signature() -> None:
+    from app.domain.reminders import Tone
+    from app.domain.templates import Channel, Language, ReminderParams, render_reminder
+
+    p = ReminderParams(
+        business_name="Shree <Enterprises>",
+        buyer_name="Buyer & Sons",
+        invoice_number="INV-MR-1",
+        invoice_date=date(2026, 10, 20),
+        appointed_day=date(2026, 12, 4),
+        amount_due=Decimal("103149.41"),
+        interest_to_date=Decimal("3149.41"),
+        days_overdue=22,
+        deadline_date=date(2027, 1, 2),
+        contact_name="",
+        contact_phone="",
+    )
+    for tone in (Tone.POLITE, Tone.FIRM, Tone.FORMAL):
+        for ch in (Channel.EMAIL, Channel.WHATSAPP):
+            msg = render_reminder(tone, Language.MR, ch, p)
+            assert "{" not in msg.text and "}" not in msg.text
+            assert "1,03,149.41" in msg.text
+            assert "04/12/2026" in msg.text
+            assert "2026-12-04" not in msg.text
+            assert find_forbidden_words(msg.text) == []
+            assert "&lt;Enterprises&gt;" in msg.html
+            if ch == Channel.WHATSAPP:
+                assert len(msg.text) <= 900
+    # No duplicate business name in signature when contact_name and contact_phone are empty
+    formal_email = render_reminder(Tone.FORMAL, Language.MR, Channel.EMAIL, p)
+    assert formal_email.text.endswith("आपला विश्वासू,\nShree <Enterprises>")
+
+
+def test_marathi_forbidden_words() -> None:
+    for w in ("अटक", "पोलीस", "तुरुंग", "गुन्हेगार", "काळी यादी", "बदनामी", "लाज", "छळ", "धमकी"):
+        assert find_forbidden_words(f"आम्ही {w} करू") != []

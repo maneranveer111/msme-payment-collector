@@ -6,6 +6,7 @@ import { useBuyers } from "../api/hooks";
 import { useClaims } from "../api/hooks/claims";
 import type { ClaimResponse } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { translateEnum } from "../lib/labels";
 import {
   DateText,
   EmptyState,
@@ -152,7 +153,10 @@ export function ClaimsPage() {
                 key: "status",
                 header: t("common.status"),
                 render: (c) => (
-                  <StatusChip label={c.status} tone={claimStatusTone(c.status)} />
+                  <StatusChip
+                    label={translateEnum(t, "claimStatus", c.status)}
+                    tone={claimStatusTone(c.status)}
+                  />
                 ),
               },
               {
@@ -175,7 +179,10 @@ export function ClaimsPage() {
                   >
                     {buyerNameMap.get(c.buyer_id) ?? c.buyer_id.slice(0, 8)}
                   </Link>
-                  <StatusChip label={c.status} tone={claimStatusTone(c.status)} />
+                  <StatusChip
+                    label={translateEnum(t, "claimStatus", c.status)}
+                    tone={claimStatusTone(c.status)}
+                  />
                 </div>
                 <p className="text-xs text-slate-600">
                   <DateText value={c.as_of} />

@@ -311,6 +311,13 @@
     "balanceAfter": "બાકી રકમ",
     "noInterestRows": "આ તારીખ માટે કોઈ વ્યાજ નોંધ નથી.",
     "noLedgerLines": "હજુ સુધી કોઈ ખાતાની નોંધ નથી.",
+    "interestBase": "આધાર રકમ",
+    "periodType": "અવધિ",
+    "appliedSplit": "લાગુ (વ્યાજ / મુદ્દલ)",
+    "ledgerDescInterest": "વ્યાજ ઉપાર્જિત ({{start}} થી {{end}})",
+    "ledgerDescPayment": "ચુકવણી લાગુ (વ્યાજ ₹{{int}} / મુદ્દલ ₹{{prin}})",
+    "ledgerDescAdjustment": "મુદ્દલ સમાયોજન",
+    "ledgerDescWaiver": "વ્યાજ માફી",
     "acceptanceEvents": "સ્વીકૃતિ ઘટનાઓ",
     "recordEvent": "ઘટના નોંધો",
     "eventKind": "ઘટના પ્રકાર",
@@ -486,7 +493,8 @@
     "newReminder": "નવું રિમાઇન્ડર",
     "preview": "પૂર્વાવલોકન",
     "createDraft": "ડ્રાફ્ટ બનાવો",
-    "noReminders": "કોઈ રિમાઇન્ડર મળ્યા નથી."
+    "noReminders": "કોઈ રિમાઇન્ડર મળ્યા નથી.",
+    "eventsTitle": "રિમાઇન્ડર ઘટનાઓ"
   },
   "promises": {
     "title": "ચુકવણીના વચનો",
@@ -535,7 +543,77 @@
     "unverifiedRatesWarning": "આ દાવામાં વપરાયેલા એક અથવા વધુ બેંક દરો બિનચકાસાયેલ છે. દાખલ કરતા પહેલા સત્તાવાર RBI સૂચના સાથે ચકાસો.",
     "noClaims": "કોઈ દાવો મળ્યો નથી.",
     "eventsTimeline": "દાવા ઘટનાઓ",
-    "snapshotSummary": "સ્નેપશોટ સારાંશ"
+    "snapshotSummary": "સ્નેપશોટ સારાંશ",
+    "invoiceCount": "ઇન્વોઇસ",
+    "totalBalanceDue": "કુલ બાકી રકમ",
+    "asOfDate": "તારીખ સુધી"
+  },
+  "enums": {
+    "invoiceStatus": {
+      "DRAFT": "ડ્રાફ્ટ",
+      "AWAITING_ACCEPTANCE": "સ્વીકૃતિની રાહમાં",
+      "ACCEPTED_NOT_DUE": "સ્વીકૃત (બાકી નથી)",
+      "OVERDUE": "મુદત વીતેલ",
+      "PART_PAID": "આંશિક ચૂકવેલ",
+      "DISPUTED": "વિવાદિત",
+      "SETTLED": "ચૂકતે",
+      "WRITTEN_OFF": "માંડવાળ",
+      "CLAIM_FILED": "દાવો દાખલ",
+      "CANCELLED": "રદ"
+    },
+    "paymentState": {
+      "RECEIVED": "પ્રાપ્ત",
+      "DEPOSITED": "જમા",
+      "EFFECTIVE": "અસરકારક",
+      "BOUNCED": "બાઉન્સ",
+      "REVERSED": "ઉલટાવેલ"
+    },
+    "paymentVerification": {
+      "verified": "ચકાસાયેલ",
+      "unverified": "બિનચકાસાયેલ"
+    },
+    "reminderStep": {
+      "PRE_DUE": "મુદત પહેલાં",
+      "OVERDUE_1": "1+ દિવસ મુદત વીતેલ",
+      "OVERDUE_7": "7+ દિવસ મુદત વીતેલ",
+      "OVERDUE_15": "15+ દિવસ મુદત વીતેલ",
+      "OVERDUE_30": "30+ દિવસ મુદત વીતેલ",
+      "OVERDUE_60": "60+ દિવસ મુદત વીતેલ",
+      "PROMISE_MISSED": "વચન ચૂકી ગયેલ"
+    },
+    "reminderStatus": {
+      "draft": "ડ્રાફ્ટ",
+      "approved": "મંજૂર",
+      "sent": "મોકલેલ",
+      "failed": "નિષ્ફળ",
+      "cancelled": "રદ"
+    },
+    "claimStatus": {
+      "draft": "ડ્રાફ્ટ",
+      "generating": "તૈયાર થઈ રહ્યું છે",
+      "ready": "તૈયાર",
+      "failed": "નિષ્ફળ",
+      "filed": "દાખલ",
+      "closed": "બંધ"
+    },
+    "statementRowState": {
+      "not_applicable": "લાગુ પડતું નથી",
+      "unmatched": "મેળ વગરનું",
+      "matched": "મેળ થયેલ",
+      "ignored": "અવગણેલ"
+    },
+    "ledgerKind": {
+      "INTEREST": "વ્યાજ",
+      "PAYMENT": "ચુકવણી",
+      "PRINCIPAL_ADJUSTMENT": "સમાયોજન",
+      "INTEREST_WAIVER": "માફી",
+      "ADJUSTMENT": "સમાયોજન",
+      "WAIVER": "માફી"
+    },
+    "periodType": {
+      "full": "પૂર્ણ",
+      "partial": "આંશિક"
+    }
   },
   "publicUnsubscribe": {
     "title": "રિમાઇન્ડર પસંદગીઓ",

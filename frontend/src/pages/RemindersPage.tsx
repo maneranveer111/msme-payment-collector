@@ -12,6 +12,7 @@ import {
 } from "../api/hooks/reminders";
 import type { ReminderResponse } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { translateEnum } from "../lib/labels";
 import {
   DateText,
   EmptyState,
@@ -222,7 +223,7 @@ export function RemindersPage() {
                     to={`/reminders/${r.id}`}
                     className="inline-flex min-h-11 min-w-11 items-center font-semibold text-blue-700 hover:underline"
                   >
-                    {r.step}
+                    {translateEnum(t, "reminderStep", r.step)}
                   </Link>
                 ),
               },
@@ -250,7 +251,10 @@ export function RemindersPage() {
                 key: "status",
                 header: t("common.status"),
                 render: (r) => (
-                  <StatusChip label={r.status} tone={reminderStatusTone(r.status)} />
+                  <StatusChip
+                    label={translateEnum(t, "reminderStatus", r.status)}
+                    tone={reminderStatusTone(r.status)}
+                  />
                 ),
               },
               {
@@ -266,9 +270,12 @@ export function RemindersPage() {
                     to={`/reminders/${r.id}`}
                     className="inline-flex min-h-11 min-w-11 items-center font-semibold text-blue-700 hover:underline"
                   >
-                    {r.step} · {r.channel} ({r.language})
+                    {translateEnum(t, "reminderStep", r.step)} · {r.channel} ({r.language})
                   </Link>
-                  <StatusChip label={r.status} tone={reminderStatusTone(r.status)} />
+                  <StatusChip
+                    label={translateEnum(t, "reminderStatus", r.status)}
+                    tone={reminderStatusTone(r.status)}
+                  />
                 </div>
                 <p className="text-xs text-slate-600">
                   {invoiceNumMap.get(r.invoice_id) ?? r.invoice_id.slice(0, 8)} ·{" "}

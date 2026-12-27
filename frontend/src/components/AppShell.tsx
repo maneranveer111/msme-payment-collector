@@ -92,7 +92,9 @@ export function AppShell() {
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   const currentLang = (
-    i18n.language === "hi" || i18n.language === "gu" ? i18n.language : "en"
+    i18n.language === "hi" || i18n.language === "gu" || i18n.language === "mr"
+      ? i18n.language
+      : "en"
   ) as SupportedLanguage;
   const showUnreviewedNote = !UI_TRANSLATION_REVIEWED[currentLang];
 
@@ -164,6 +166,7 @@ export function AppShell() {
                 <option value="en">EN</option>
                 <option value="hi">हिन्दी</option>
                 <option value="gu">ગુજરાતી</option>
+                <option value="mr">मराठी</option>
               </select>
             </div>
 

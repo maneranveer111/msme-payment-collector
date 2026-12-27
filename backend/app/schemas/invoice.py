@@ -212,6 +212,23 @@ class InterestScheduleResponse(BaseModel):
     closing_balance: Decimal
 
 
+class InterestWorkingRowResponse(BaseModel):
+    kind: str
+    line_date: date
+    period_start: date | None = None
+    period_end: date | None = None
+    bank_rate: Decimal | None = None
+    annual_rate: Decimal | None = None
+    interest_bearing_base: Decimal | None = None
+    amount: Decimal
+    is_partial: bool | None = None
+    applied_to_interest: Decimal | None = None
+    applied_to_principal: Decimal | None = None
+    principal_after: Decimal
+    interest_unpaid_after: Decimal
+    balance_after: Decimal
+
+
 class OpenPromiseSummary(BaseModel):
     id: uuid.UUID
     promised_on: date
@@ -250,3 +267,4 @@ class InvoiceSummaryResponse(BaseModel):
     unverified_paid_total: Decimal
     limitation: LimitationSummary | None = None
     interest_schedule: InterestScheduleResponse | None
+    interest_working: list[InterestWorkingRowResponse] = Field(default_factory=list)

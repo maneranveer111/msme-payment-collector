@@ -594,7 +594,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     }
   });
 
-  test("S9: Language hi & gu on dashboard, invoice list, overview — no raw i18n keys", async ({
+  test("S9: Language hi, gu & mr on dashboard, invoice list, overview — no raw i18n keys", async ({
     page,
   }) => {
     await page.goto("/login");
@@ -604,10 +604,14 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     await expect(page).toHaveURL(/\/dashboard/);
 
     const rawKeyRe = /\b[a-z]+\.[a-zA-Z0-9_]+\b/;
-    for (const lang of ["hi", "gu"] as const) {
+    for (const lang of ["hi", "gu", "mr"] as const) {
       await page.locator("#language-switcher").selectOption(lang);
       await expect(page.locator("header")).toContainText(
-        lang === "hi" ? "मूल वक्ता" : "મૂળ વક્તા"
+        lang === "hi"
+          ? "मूल वक्ता"
+          : lang === "gu"
+            ? "મૂળ વક્તા"
+            : "मूळ भाषिकाने"
       );
       await saveShot(page, `s9-dashboard-${lang}.png`);
 

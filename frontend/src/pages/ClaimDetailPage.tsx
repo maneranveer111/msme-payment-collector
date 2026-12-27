@@ -16,8 +16,10 @@ import {
   DateText,
   Dialog,
   ErrorNotice,
+  MoneyText,
   StatusChip,
 } from "../components/ui";
+import { translateEnum } from "../lib/labels";
 import { claimStatusTone } from "./ClaimsPage";
 import { NoAccessPage } from "./NoAccessPage";
 
@@ -25,6 +27,23 @@ const THREE_MINUTES_MS = 3 * 60 * 1000;
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+function sumMoneyStrings(values: Array<string | undefined>): string {
+  let paise = 0n;
+  for (const raw of values) {
+    if (!raw) continue;
+    const neg = raw.startsWith("-");
+    const clean = neg ? raw.slice(1) : raw;
+    const [whole = "0", frac = ""] = clean.split(".");
+    const p = BigInt(whole) * 100n + BigInt(frac.padEnd(2, "0").slice(0, 2));
+    paise += neg ? -p : p;
+  }
+  const sign = paise < 0n ? "-" : "";
+  const abs = paise < 0n ? -paise : paise;
+  const w = abs / 100n;
+  const f = (abs % 100n).toString().padStart(2, "0");
+  return `${sign}${w.toString()}.${f}`;
 }
 
 export function ClaimDetailPage() {
@@ -100,6 +119,11 @@ export function ClaimDetailPage() {
   const filedMut = useMarkClaimFiled(effectiveBizId, claimId ?? "");
   const addEventMut = useAddClaimEvent(effectiveBizId, claimId ?? "");
   const closeMut = useCloseClaim(effectiveBizId, claimId ?? "");
+  const claimStatus = claimQuery.data?.status;
+
+  useEffect(() => {
+    setErrMsg(null);
+  }, [claimStatus]);
 
   if (isStaff) {
     return <NoAccessPage />;
@@ -128,6 +152,7 @@ export function ClaimDetailPage() {
   }
 
   const claim = claimQuery.data;
+
   if (!claim || !activeBusinessId) return null;
 
   const snap = claim.snapshot ?? {};
@@ -226,7 +251,10 @@ export function ClaimDetailPage() {
             <h1 className="text-2xl font-bold text-slate-900">
               {t("claims.title")} #{claim.id.slice(0, 8)}
             </h1>
-            <StatusChip label={claim.status} tone={claimStatusTone(claim.status)} />
+            <StatusChip
+              label={translateEnum(t, "claimStatus", claim.status)}
+              tone={claimStatusTone(claim.status)}
+            />
           </div>
           <p className="text-xs text-slate-600">
             {t("invoices.asOfDate")}: <DateText value={claim.as_of} />
@@ -315,6 +343,36 @@ export function ClaimDetailPage() {
       <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-2 text-sm">
         <h2 className="font-semibold text-slate-900">{t("claims.snapshotSummary")}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-700">
+          <div>
+            <span className="text-slate-500">{t("claims.invoiceCount")}: </span>
+            <span className="font-medium">
+              {Array.isArray(snap.invoices)
+                ? snap.invoices.length
+                : claim.claim_invoices?.length ?? 0}
+            </span>
+          </div>
+          <div>
+            <span className="text-slate-500">{t("claims.totalBalanceDue")}: </span>
+            <span className="font-medium">
+              {Array.isArray(snap.invoices) && snap.invoices.length > 0 ? (
+                <MoneyText
+                  value={sumMoneyStrings(
+                    (snap.invoices as Array<{ balance_due?: string }>).map(
+                      (item) => item.balance_due
+                    )
+                  )}
+                />
+              ) : (
+                "—"
+              )}
+            </span>
+          </div>
+          <div>
+            <span className="text-slate-500">{t("claims.asOfDate")}: </span>
+            <span className="font-medium">
+              <DateText value={claim.as_of} />
+            </span>
+          </div>
           <div>
             <span className="text-slate-500">{t("claims.portalReference")}: </span>
             <span className="font-medium">{claim.portal_reference ?? "—"}</span>

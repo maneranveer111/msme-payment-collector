@@ -311,6 +311,13 @@
     "balanceAfter": "शेष राशि",
     "noInterestRows": "इस तिथि के लिए कोई ब्याज प्रविष्टि नहीं।",
     "noLedgerLines": "अभी कोई खाता प्रविष्टि नहीं।",
+    "interestBase": "आधार राशि",
+    "periodType": "अवधि",
+    "appliedSplit": "समायोजित (ब्याज / मूल)",
+    "ledgerDescInterest": "ब्याज उपार्जित ({{start}} से {{end}})",
+    "ledgerDescPayment": "भुगतान लागू (ब्याज ₹{{int}} / मूल ₹{{prin}})",
+    "ledgerDescAdjustment": "मूलधन समायोजन",
+    "ledgerDescWaiver": "ब्याज माफी",
     "acceptanceEvents": "स्वीकृति घटनाएं",
     "recordEvent": "घटना दर्ज करें",
     "eventKind": "घटना प्रकार",
@@ -486,7 +493,8 @@
     "newReminder": "नया अनुस्मारक",
     "preview": "पूर्वावलोकन",
     "createDraft": "ड्राफ्ट बनाएं",
-    "noReminders": "कोई अनुस्मारक नहीं मिला।"
+    "noReminders": "कोई अनुस्मारक नहीं मिला।",
+    "eventsTitle": "अनुस्मारक घटनाएं"
   },
   "promises": {
     "title": "भुगतान के वादे",
@@ -535,7 +543,77 @@
     "unverifiedRatesWarning": "इस दावे में उपयोग की गई एक या अधिक बैंक दरें असत्यापित हैं। दायर करने से पहले आधिकारिक RBI अधिसूचना से जांचें।",
     "noClaims": "कोई दावा नहीं मिला।",
     "eventsTimeline": "दावा घटनाएं",
-    "snapshotSummary": "स्नैपशॉट सारांश"
+    "snapshotSummary": "स्नैपशॉट सारांश",
+    "invoiceCount": "चालान",
+    "totalBalanceDue": "कुल बकाया राशि",
+    "asOfDate": "तिथि तक"
+  },
+  "enums": {
+    "invoiceStatus": {
+      "DRAFT": "ड्राफ्ट",
+      "AWAITING_ACCEPTANCE": "स्वीकृति की प्रतीक्षा",
+      "ACCEPTED_NOT_DUE": "स्वीकृत (देय नहीं)",
+      "OVERDUE": "अतिदेय",
+      "PART_PAID": "आंशिक भुगतान",
+      "DISPUTED": "विवादित",
+      "SETTLED": "निपटान पूर्ण",
+      "WRITTEN_OFF": "बट्टे खाते में",
+      "CLAIM_FILED": "दावा दायर",
+      "CANCELLED": "रद्द"
+    },
+    "paymentState": {
+      "RECEIVED": "प्राप्त",
+      "DEPOSITED": "जमा",
+      "EFFECTIVE": "प्रभावी",
+      "BOUNCED": "बाउंस",
+      "REVERSED": "उलट दिया गया"
+    },
+    "paymentVerification": {
+      "verified": "सत्यापित",
+      "unverified": "असत्यापित"
+    },
+    "reminderStep": {
+      "PRE_DUE": "देय से पहले",
+      "OVERDUE_1": "1+ दिन अतिदेय",
+      "OVERDUE_7": "7+ दिन अतिदेय",
+      "OVERDUE_15": "15+ दिन अतिदेय",
+      "OVERDUE_30": "30+ दिन अतिदेय",
+      "OVERDUE_60": "60+ दिन अतिदेय",
+      "PROMISE_MISSED": "वादा पूरा नहीं हुआ"
+    },
+    "reminderStatus": {
+      "draft": "ड्राफ्ट",
+      "approved": "अनुमोदित",
+      "sent": "भेजा गया",
+      "failed": "विफल",
+      "cancelled": "रद्द"
+    },
+    "claimStatus": {
+      "draft": "ड्राफ्ट",
+      "generating": "तैयार हो रहा है",
+      "ready": "तैयार",
+      "failed": "विफल",
+      "filed": "दायर",
+      "closed": "बंद"
+    },
+    "statementRowState": {
+      "not_applicable": "लागू नहीं",
+      "unmatched": "अमिलान",
+      "matched": "मिलान हो गया",
+      "ignored": "अनदेखा"
+    },
+    "ledgerKind": {
+      "INTEREST": "ब्याज",
+      "PAYMENT": "भुगतान",
+      "PRINCIPAL_ADJUSTMENT": "समायोजन",
+      "INTEREST_WAIVER": "माफी",
+      "ADJUSTMENT": "समायोजन",
+      "WAIVER": "माफी"
+    },
+    "periodType": {
+      "full": "पूर्ण",
+      "partial": "आंशिक"
+    }
   },
   "publicUnsubscribe": {
     "title": "अनुस्मारक प्राथमिकताएं",

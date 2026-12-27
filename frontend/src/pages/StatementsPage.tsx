@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 
 import { ApiError } from "../api/client";
 import { useBuyers } from "../api/hooks";
+import { formatDate } from "../lib/format";
+import { translateEnum } from "../lib/labels";
 import {
   useBankAccounts,
   useCreatePaymentFromRow,
@@ -275,7 +277,9 @@ function StatementsContent({
                 <tbody className="divide-y divide-slate-100">
                   {previewData.rows.slice(0, 20).map((r, i) => (
                     <tr key={i}>
-                      <td className="px-2 py-1.5">{String(r.txn_date ?? "")}</td>
+                      <td className="px-2 py-1.5">
+                        {r.txn_date ? formatDate(String(r.txn_date)) : "—"}
+                      </td>
                       <td className="px-2 py-1.5">{String(r.narration ?? "")}</td>
                       <td className="px-2 py-1.5"><MoneyText value={String(r.debit ?? "0.00")} /></td>
                       <td className="px-2 py-1.5"><MoneyText value={String(r.credit ?? "0.00")} /></td>
@@ -438,7 +442,7 @@ function StatementsContent({
                         </p>
                       </div>
                       <StatusChip
-                        label={row.state}
+                        label={translateEnum(t, "statementRowState", row.state)}
                         tone={
                           row.state === "matched"
                             ? "green"

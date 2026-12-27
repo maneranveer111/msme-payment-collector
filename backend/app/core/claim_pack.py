@@ -47,6 +47,14 @@ def _make_csv_bytes(headers: list[str], rows: list[list[Any]]) -> bytes:
     return buf.getvalue().encode("utf-8")
 
 
+def _fmt_d(val: str | date | None) -> str:
+    if not val:
+        return "-"
+    if isinstance(val, date):
+        return val.strftime("%d/%m/%Y")
+    return date.fromisoformat(str(val)[:10]).strftime("%d/%m/%Y")
+
+
 def _compute_manifest_sha256(hashes: list[str]) -> str:
     payload = "\n".join(sorted(hashes)).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
@@ -80,7 +88,7 @@ def _build_pdf_bytes(
         Paragraph(
             f"<b>Supplier:</b> {biz['name']} | <b>Udyam:</b> {biz.get('udyam_number') or 'Not set'}<br/>"
             f"<b>Buyer:</b> {buyer['name']} | <b>GSTIN:</b> {buyer.get('gstin') or 'Not set'}<br/>"
-            f"<b>As of Date:</b> {as_of_str}",
+            f"<b>As of Date:</b> {_fmt_d(as_of_str)}",
             styles["Normal"],
         )
     )
@@ -134,9 +142,9 @@ def _build_pdf_bytes(
         inv_table_data.append(
             [
                 inv["invoice_number"],
-                inv["invoice_date"],
-                inv.get("acceptance_date") or "-",
-                inv.get("appointed_day") or "-",
+                _fmt_d(inv["invoice_date"]),
+                _fmt_d(inv.get("acceptance_date")),
+                _fmt_d(inv.get("appointed_day")),
                 format_inr(tot),
                 format_inr(paid),
                 format_inr(adj),
@@ -177,7 +185,7 @@ def _build_pdf_bytes(
     story.append(t)
     story.append(Spacer(1, 5 * mm))
 
-    # Month-by-month interest working per invoice
+    # Interest working per invoice (from ledger stretches + payments/adjustments)
     for inv in invoices_snap:
         story.append(
             Paragraph(
@@ -185,40 +193,105 @@ def _build_pdf_bytes(
                 styles["Heading3"],
             )
         )
-        rows = inv.get("interest_rows", [])
-        if not rows:
-            story.append(Paragraph("No interest rows accrued.", styles["Normal"]))
+        if inv.get("acceptance_basis"):
+            story.append(
+                Paragraph(
+                    f"<b>Acceptance Basis:</b> {inv['acceptance_basis']}",
+                    styles["Normal"],
+                )
+            )
+        working = inv.get("interest_working", [])
+        if not working:
+            rows = inv.get("interest_rows", [])
+            if not rows:
+                story.append(Paragraph("No interest rows accrued.", styles["Normal"]))
+            else:
+                wdata: list[list[str]] = [
+                    [
+                        "Period Start",
+                        "Period End",
+                        "Bank %",
+                        "Annual %",
+                        "Base (Rs)",
+                        "Interest (Rs)",
+                        "Period",
+                    ]
+                ]
+                for r in rows:
+                    wdata.append(
+                        [
+                            _fmt_d(r["period_start"]),
+                            _fmt_d(r["period_end"]),
+                            str(r["bank_rate"]),
+                            str(r["annual_rate"]),
+                            format_inr(Decimal(r["opening_balance"])),
+                            format_inr(Decimal(r["interest"])),
+                            "Partial" if r.get("is_partial") else "Full",
+                        ]
+                    )
+                wt = Table(wdata, repeatRows=1)
+                wt.setStyle(
+                    TableStyle(
+                        [
+                            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#334155")),
+                            ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
+                            ("FONTSIZE", (0, 0), (-1, -1), 7),
+                            ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+                        ]
+                    )
+                )
+                story.append(wt)
         else:
-            wdata: list[list[str]] = [
+            wdata = [
                 [
-                    "Period Start",
-                    "Period End",
-                    "Bank Rate %",
-                    "Annual Rate %",
-                    "Opening (Rs)",
-                    "Interest (Rs)",
-                    "Closing (Rs)",
+                    "Start / Date",
+                    "End",
+                    "Type",
+                    "Rate %",
+                    "Base (Rs)",
+                    "Amount (Rs)",
+                    "Applied (Int / Prin)",
+                    "Bal After (Rs)",
                 ]
             ]
-            for r in rows:
-                wdata.append(
-                    [
-                        r["period_start"],
-                        r["period_end"],
-                        str(r["bank_rate"]),
-                        str(r["annual_rate"]),
-                        format_inr(Decimal(r["opening_balance"])),
-                        format_inr(Decimal(r["interest"])),
-                        format_inr(Decimal(r["closing_balance"])),
-                    ]
-                )
+            for r in working:
+                if r["kind"] == "INTEREST":
+                    rate_lbl = f"{r['bank_rate']} / {r['annual_rate']}%"
+                    period_lbl = "Partial" if r.get("is_partial") else "Full"
+                    wdata.append(
+                        [
+                            _fmt_d(r.get("period_start") or r["line_date"]),
+                            _fmt_d(r.get("period_end") or r["line_date"]),
+                            f"Interest ({period_lbl})",
+                            rate_lbl,
+                            format_inr(Decimal(r["interest_bearing_base"] or "0")),
+                            format_inr(Decimal(r["amount"])),
+                            "-",
+                            format_inr(Decimal(r["balance_after"])),
+                        ]
+                    )
+                else:
+                    ai = format_inr(Decimal(r["applied_to_interest"] or "0"))
+                    ap = format_inr(Decimal(r["applied_to_principal"] or "0"))
+                    wdata.append(
+                        [
+                            _fmt_d(r["line_date"]),
+                            "-",
+                            r["kind"].replace("_", " ").title(),
+                            "-",
+                            "-",
+                            format_inr(Decimal(r["amount"])),
+                            f"Int {ai} / Prin {ap}",
+                            format_inr(Decimal(r["balance_after"])),
+                        ]
+                    )
             wt = Table(wdata, repeatRows=1)
             wt.setStyle(
                 TableStyle(
                     [
                         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#334155")),
                         ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
-                        ("FONTSIZE", (0, 0), (-1, -1), 7),
+                        ("FONTSIZE", (0, 0), (-1, -1), 6.5),
                         ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
                     ]
                 )
@@ -234,7 +307,7 @@ def _build_pdf_bytes(
         for rt in rates_used:
             rdata.append(
                 [
-                    rt["effective_from"],
+                    _fmt_d(rt["effective_from"]),
                     str(rt["bank_rate"]),
                     str(Decimal(rt["bank_rate"]) * 3),
                     "Yes" if rt["verified"] else "No (VERIFY)",
@@ -257,14 +330,40 @@ def _build_pdf_bytes(
 
     # Payments & Adjustments list
     story.append(Paragraph("<b>Payments &amp; Adjustments</b>", styles["Heading3"]))
-    pa_data = [["Invoice", "Type", "Date", "Amount (Rs)", "Reference / Reason"]]
+    pa_data = [
+        [
+            "Invoice",
+            "Type",
+            "Chq No / Bank",
+            "Received",
+            "Effective",
+            "State",
+            "Verified",
+            "Stmt Date",
+            "Amount (Rs)",
+            "Ref / Reason",
+        ]
+    ]
     for inv in invoices_snap:
         for p in inv.get("payments", []):
+            chq_bank = " / ".join(
+                x for x in (p.get("cheque_number"), p.get("bank_name")) if x
+            ) or "-"
+            ver_str = (
+                f"Yes ({_fmt_d(p.get('verified_date'))})"
+                if p.get("verified")
+                else "No"
+            )
             pa_data.append(
                 [
                     inv["invoice_number"],
                     f"Payment ({p['mode']})",
-                    p["effective_on"],
+                    chq_bank,
+                    _fmt_d(p.get("received_on")),
+                    _fmt_d(p["effective_on"]),
+                    p.get("state") or "EFFECTIVE",
+                    ver_str,
+                    _fmt_d(p.get("matched_statement_date")),
                     format_inr(Decimal(p["amount"])),
                     p.get("reference") or "",
                 ]
@@ -274,7 +373,12 @@ def _build_pdf_bytes(
                 [
                     inv["invoice_number"],
                     f"Adjustment ({adj['kind']})",
-                    adj["effective_on"],
+                    "-",
+                    "-",
+                    _fmt_d(adj["effective_on"]),
+                    "APPLIED",
+                    "-",
+                    "-",
                     format_inr(Decimal(adj["amount"])),
                     adj.get("reason") or "",
                 ]
@@ -288,7 +392,7 @@ def _build_pdf_bytes(
                 [
                     ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#334155")),
                     ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
-                    ("FONTSIZE", (0, 0), (-1, -1), 7),
+                    ("FONTSIZE", (0, 0), (-1, -1), 6),
                     ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
                 ]
             )
@@ -349,6 +453,7 @@ def build_claim_pack_zip(db: Session, claim: Claim) -> tuple[str, str, int, str]
             "invoice_number",
             "invoice_date",
             "acceptance_date",
+            "acceptance_basis",
             "appointed_day",
             "interest_start",
             "taxable_value",
@@ -367,6 +472,7 @@ def build_claim_pack_zip(db: Session, claim: Claim) -> tuple[str, str, int, str]
                 inv["invoice_number"],
                 inv["invoice_date"],
                 inv.get("acceptance_date") or "",
+                inv.get("acceptance_basis") or "",
                 inv.get("appointed_day") or "",
                 inv.get("interest_start") or "",
                 inv["taxable_value"],
@@ -386,31 +492,65 @@ def build_claim_pack_zip(db: Session, claim: Claim) -> tuple[str, str, int, str]
 
     interest_rows_flat: list[list[Any]] = []
     for inv in invoices_snap:
-        for r in inv.get("interest_rows", []):
-            interest_rows_flat.append(
-                [
-                    inv["invoice_number"],
-                    r["period_start"],
-                    r["period_end"],
-                    r["bank_rate"],
-                    r["annual_rate"],
-                    r["opening_balance"],
-                    r["interest"],
-                    r["closing_balance"],
-                    r["is_partial"],
-                ]
-            )
+        working = inv.get("interest_working")
+        if working:
+            for r in working:
+                interest_rows_flat.append(
+                    [
+                        inv["invoice_number"],
+                        r["kind"],
+                        r.get("period_start") or r["line_date"],
+                        r.get("period_end") or r["line_date"],
+                        r.get("bank_rate") or "",
+                        r.get("annual_rate") or "",
+                        r.get("interest_bearing_base") or "",
+                        r["amount"],
+                        r.get("applied_to_interest") or "",
+                        r.get("applied_to_principal") or "",
+                        ("partial" if r.get("is_partial") else "full")
+                        if r["kind"] == "INTEREST"
+                        else "",
+                        r["principal_after"],
+                        r["interest_unpaid_after"],
+                        r["balance_after"],
+                    ]
+                )
+        else:
+            for r in inv.get("interest_rows", []):
+                interest_rows_flat.append(
+                    [
+                        inv["invoice_number"],
+                        "INTEREST",
+                        r["period_start"],
+                        r["period_end"],
+                        r["bank_rate"],
+                        r["annual_rate"],
+                        r["opening_balance"],
+                        r["interest"],
+                        "",
+                        "",
+                        "partial" if r.get("is_partial") else "full",
+                        "",
+                        "",
+                        r["closing_balance"],
+                    ]
+                )
     interest_csv = _make_csv_bytes(
         [
             "invoice_number",
+            "row_type",
             "period_start",
             "period_end",
             "bank_rate",
             "annual_rate",
-            "opening_balance",
-            "interest",
-            "closing_balance",
-            "is_partial",
+            "interest_bearing_base",
+            "amount",
+            "applied_to_interest",
+            "applied_to_principal",
+            "period_type",
+            "principal_after",
+            "interest_unpaid_after",
+            "balance_after",
         ],
         interest_rows_flat,
     )
@@ -423,7 +563,14 @@ def build_claim_pack_zip(db: Session, claim: Claim) -> tuple[str, str, int, str]
                     inv["invoice_number"],
                     "payment",
                     p["mode"],
+                    p.get("cheque_number") or "",
+                    p.get("bank_name") or "",
+                    p.get("received_on") or "",
                     p["effective_on"],
+                    p.get("state") or "EFFECTIVE",
+                    "yes" if p.get("verified") else "no",
+                    p.get("verified_date") or "",
+                    p.get("matched_statement_date") or "",
                     p["amount"],
                     p.get("reference") or "",
                 ]
@@ -434,13 +581,34 @@ def build_claim_pack_zip(db: Session, claim: Claim) -> tuple[str, str, int, str]
                     inv["invoice_number"],
                     "adjustment",
                     adj["kind"],
+                    "",
+                    "",
+                    "",
                     adj["effective_on"],
+                    "APPLIED",
+                    "",
+                    "",
+                    "",
                     adj["amount"],
                     adj.get("reason") or "",
                 ]
             )
     pa_csv = _make_csv_bytes(
-        ["invoice_number", "entry_type", "subtype", "effective_on", "amount", "reference_or_reason"],
+        [
+            "invoice_number",
+            "entry_type",
+            "subtype",
+            "cheque_number",
+            "bank_name",
+            "received_on",
+            "effective_on",
+            "state",
+            "verified",
+            "verified_date",
+            "matched_statement_date",
+            "amount",
+            "reference_or_reason",
+        ],
         pa_rows_flat,
     )
 
@@ -587,6 +755,15 @@ def build_claim_pack_zip(db: Session, claim: Claim) -> tuple[str, str, int, str]
         )
 
     for inv in invoices_snap:
+        if inv.get("acceptance_basis"):
+            timeline_entries.append(
+                (
+                    date.fromisoformat(inv["acceptance_date"] or inv["supply_date"]),
+                    inv["invoice_number"],
+                    "acceptance:basis",
+                    inv["acceptance_basis"],
+                )
+            )
         for p in inv.get("payments", []):
             timeline_entries.append(
                 (
@@ -621,7 +798,6 @@ def build_claim_pack_zip(db: Session, claim: Claim) -> tuple[str, str, int, str]
         "Prepared from records entered by the supplier. Not legal advice. "
         "Check every figure before filing. The supplier files the application himself "
         "on the MSME ODR portal (odr.msme.gov.in).\n"
-        "The supplier files the application himself on the MSME ODR portal.\n"
         f"{rate_warn_txt}"
     ).encode("utf-8")
 
@@ -702,7 +878,12 @@ def build_claim_pack_zip(db: Session, claim: Claim) -> tuple[str, str, int, str]
         ["kind", "original_filename", "size_bytes", "sha256", "uploaded_at", "included"],
         evidence_index_rows,
     )
-    evidence_manifest_txt = f"manifest_sha256: {manifest_sha256}\n".encode("utf-8")
+    if not docs:
+        evidence_manifest_txt = (
+            f"no evidence documents; manifest_sha256 is the hash of an empty list: {manifest_sha256}\n"
+        ).encode("utf-8")
+    else:
+        evidence_manifest_txt = f"manifest_sha256: {manifest_sha256}\n".encode("utf-8")
 
     zip_buf = io.BytesIO()
     with zipfile.ZipFile(zip_buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:

@@ -37,6 +37,7 @@ from app.schemas.invoice import (
     EligibilitySummary,
     InterestRowResponse,
     InterestScheduleResponse,
+    InterestWorkingRowResponse,
     InvoiceCancelRequest,
     InvoiceCreate,
     InvoiceListResponse,
@@ -636,6 +637,28 @@ def get_invoice_summary(
             status=lim.status.value,
         )
 
+    working_rows: list[InterestWorkingRowResponse] = []
+    if bundle.ledger is not None:
+        working_rows = [
+            InterestWorkingRowResponse(
+                kind=ln.kind,
+                line_date=ln.line_date,
+                period_start=ln.period_start,
+                period_end=ln.period_end,
+                bank_rate=ln.bank_rate,
+                annual_rate=ln.annual_rate,
+                interest_bearing_base=ln.interest_bearing_base,
+                amount=ln.amount,
+                is_partial=ln.is_partial,
+                applied_to_interest=ln.applied_to_interest,
+                applied_to_principal=ln.applied_to_principal,
+                principal_after=ln.principal_after,
+                interest_unpaid_after=ln.interest_unpaid_after,
+                balance_after=ln.balance_after,
+            )
+            for ln in bundle.ledger.lines
+        ]
+
     return InvoiceSummaryResponse(
         invoice=inv_resp,
         as_of=effective_as_of,
@@ -660,4 +683,5 @@ def get_invoice_summary(
         unverified_paid_total=bundle.unverified_paid_total,
         limitation=limitation_summary,
         interest_schedule=schedule_resp,
+        interest_working=working_rows,
     )

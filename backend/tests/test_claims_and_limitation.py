@@ -329,7 +329,7 @@ def test_claim_readiness_freeze_pack_pdf_csv_tamper_and_lifecycle(
             readme_text = zf.read("README.txt").decode("utf-8")
             assert "Not legal advice" in readme_text
             assert "unverified" in readme_text.lower()
-            assert "The supplier files the application himself on the MSME ODR portal." in readme_text
+            assert "The supplier files the application himself on the MSME ODR portal (odr.msme.gov.in)." in readme_text
             assert "Samadhaan" not in readme_text
 
             checklist_text = zf.read("filing_checklist.md").decode("utf-8")
@@ -560,5 +560,120 @@ def test_claim_pack_tampered_evidence_oversize_and_two_buyers(
         ).json()
         assert cl_over["status"] == "failed"
         assert "CLAIM_PACK_MAX_MB" in (cl_over["generation_error"] or "")
+    finally:
+        get_settings.cache_clear()
+
+
+def test_claim_pack_interest_working_with_payment_and_part2_fields(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    import csv
+    import io
+    import zipfile
+    from pypdf import PdfReader
+
+    monkeypatch.setenv("STORAGE_BACKEND", "local")
+    monkeypatch.setenv("STORAGE_LOCAL_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    register_all_handlers()
+
+    try:
+        owner_email, owner_tok = _register_and_login(client, "PackWorkOwner")
+        biz_id, buyer_id, inv_id = _seed_biz_buyer_invoice(
+            db_session,
+            owner_email,
+            invoice_date=date(2026, 10, 20),
+            supply_date=date(2026, 10, 20),
+            delivery_date=date(2026, 10, 20),
+            agreed_days=45,
+        )
+
+        # Cheque 20000.00 cleared 2026-12-15
+        chq = client.post(
+            f"/businesses/{biz_id}/payments",
+            headers=_headers(owner_tok),
+            json={
+                "buyer_id": str(buyer_id),
+                "mode": "cheque",
+                "amount": "20000.00",
+                "received_on": "2026-12-10",
+                "cheque_number": "778899",
+                "bank_name": "HDFC",
+            },
+        ).json()["id"]
+        r_dep = client.post(
+            f"/businesses/{biz_id}/payments/{chq}/events",
+            headers=_headers(owner_tok),
+            json={"kind": "deposited", "occurred_on": "2026-12-12"},
+        )
+        assert r_dep.status_code == 201, r_dep.text
+        r_clr = client.post(
+            f"/businesses/{biz_id}/payments/{chq}/events",
+            headers=_headers(owner_tok),
+            json={"kind": "cleared", "occurred_on": "2026-12-15"},
+        )
+        assert r_clr.status_code == 201, r_clr.text
+        r_alloc = client.post(
+            f"/businesses/{biz_id}/payments/{chq}/allocations",
+            headers=_headers(owner_tok),
+            json={"invoice_id": str(inv_id), "amount": "20000.00"},
+        )
+        assert r_alloc.status_code == 201, r_alloc.text
+
+        cl = client.post(
+            f"/businesses/{biz_id}/claims",
+            headers=_headers(owner_tok),
+            json={
+                "buyer_id": str(buyer_id),
+                "invoice_ids": [str(inv_id)],
+                "as_of": "2026-12-26",
+            },
+        )
+        assert cl.status_code == 201
+        claim_id = cl.json()["id"]
+
+        client.post(
+            f"/businesses/{biz_id}/claims/{claim_id}/generate-pack",
+            headers=_headers(owner_tok),
+        )
+        factory = sessionmaker(bind=db_session.get_bind(), autoflush=False, autocommit=False)
+        process_due_jobs(factory)
+
+        dl = client.get(
+            f"/businesses/{biz_id}/claims/{claim_id}/download",
+            headers=_headers(owner_tok),
+        )
+        assert dl.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(dl.content)) as zf:
+            pdf_text = "\n".join(
+                page.extract_text() or ""
+                for page in PdfReader(io.BytesIO(zf.read("statement_of_account.pdf"))).pages
+            )
+            assert "513.70" in pdf_text
+            assert "496.32" in pdf_text
+            assert "1,130.14" not in pdf_text
+            assert "26/12/2026" in pdf_text
+
+            inv_rows = list(
+                csv.DictReader(io.StringIO(zf.read("invoices.csv").decode("utf-8")))
+            )
+            assert "deemed from delivery date 20/10/2026" in inv_rows[0]["acceptance_basis"]
+
+            pa_rows = list(
+                csv.DictReader(
+                    io.StringIO(zf.read("payments_and_adjustments.csv").decode("utf-8"))
+                )
+            )
+            assert pa_rows[0]["cheque_number"] == "778899"
+            assert pa_rows[0]["bank_name"] == "HDFC"
+            assert pa_rows[0]["received_on"] == "2026-12-10"
+            assert pa_rows[0]["state"] == "EFFECTIVE"
+            assert pa_rows[0]["verified"] == "no"
+
+            manifest_txt = zf.read("evidence_manifest.txt").decode("utf-8")
+            assert "no evidence documents; manifest_sha256 is the hash of an empty list:" in manifest_txt
+
+            readme_txt = zf.read("README.txt").decode("utf-8")
+            assert readme_txt.count("files the application himself") == 1
     finally:
         get_settings.cache_clear()

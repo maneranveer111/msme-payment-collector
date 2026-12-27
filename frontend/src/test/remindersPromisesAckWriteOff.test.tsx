@@ -112,7 +112,7 @@ describe("Reminders, promises, acknowledgements, write-off, and buyer opt-in", (
     const user = userEvent.setup();
     renderApp(["/reminders"]);
 
-    expect((await screen.findAllByText(/OVERDUE_7/i)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/7\+ days overdue/i)).length).toBeGreaterThan(0);
     expect(
       screen.getByText(/This language is not yet reviewed by a native speaker/i)
     ).toBeInTheDocument();
@@ -340,7 +340,7 @@ describe("Reminders, promises, acknowledgements, write-off, and buyer opt-in", (
       )
     );
     const { unmount } = renderApp(["/reminders/rem-1"]);
-    expect(await screen.findByText(/OVERDUE_7/i)).toBeInTheDocument();
+    expect(await screen.findByText(/7\+ days overdue/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Approve/i })).not.toBeInTheDocument();
     unmount();
 

@@ -1,5 +1,6 @@
 import uuid
 from datetime import date, datetime, timezone
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -676,3 +677,116 @@ def test_payment_and_adjustment_tables_are_append_only_in_sql(
         with pytest.raises(DBAPIError, match="append-only"):
             db_session.execute(text(f"DELETE FROM {table}"))
         db_session.rollback()
+
+
+def test_duplicate_deposited_and_cleared_events_return_409(
+    client: TestClient, db_session: Session
+) -> None:
+    tokens, biz_id, buyer_id = _setup_biz_buyer(client, "DupCheque")
+    chq = client.post(
+        f"/businesses/{biz_id}/payments",
+        headers=_headers(tokens),
+        json={
+            "buyer_id": buyer_id,
+            "mode": "cheque",
+            "amount": "10000.00",
+            "received_on": "2026-12-10",
+            "cheque_number": "CHQ-DUP1",
+        },
+    ).json()["id"]
+
+    d1 = client.post(
+        f"/businesses/{biz_id}/payments/{chq}/events",
+        headers=_headers(tokens),
+        json={"kind": "deposited", "occurred_on": "2026-12-11"},
+    )
+    assert d1.status_code == 201
+    d2 = client.post(
+        f"/businesses/{biz_id}/payments/{chq}/events",
+        headers=_headers(tokens),
+        json={"kind": "deposited", "occurred_on": "2026-12-12"},
+    )
+    assert d2.status_code == 409
+    assert "already deposited" in d2.json()["detail"].lower()
+
+    c1 = client.post(
+        f"/businesses/{biz_id}/payments/{chq}/events",
+        headers=_headers(tokens),
+        json={"kind": "cleared", "occurred_on": "2026-12-15"},
+    )
+    assert c1.status_code == 201
+    c2 = client.post(
+        f"/businesses/{biz_id}/payments/{chq}/events",
+        headers=_headers(tokens),
+        json={"kind": "cleared", "occurred_on": "2026-12-16"},
+    )
+    assert c2.status_code == 409
+    assert "already cleared" in c2.json()["detail"].lower()
+
+
+def test_invoice_summary_interest_working_with_payment_stretches(
+    client: TestClient, db_session: Session
+) -> None:
+    tokens, biz_id, buyer_id = _setup_biz_buyer(client, "IntWork")
+    inv_id = _seed_confirmed_invoice_sql(db_session, biz_id, buyer_id)
+
+    chq = client.post(
+        f"/businesses/{biz_id}/payments",
+        headers=_headers(tokens),
+        json={
+            "buyer_id": buyer_id,
+            "mode": "cheque",
+            "amount": "20000.00",
+            "received_on": "2026-12-10",
+            "cheque_number": "CHQ-WORK",
+        },
+    ).json()["id"]
+    client.post(
+        f"/businesses/{biz_id}/payments/{chq}/events",
+        headers=_headers(tokens),
+        json={"kind": "deposited", "occurred_on": "2026-12-12"},
+    )
+    client.post(
+        f"/businesses/{biz_id}/payments/{chq}/events",
+        headers=_headers(tokens),
+        json={"kind": "cleared", "occurred_on": "2026-12-15"},
+    )
+    alloc = client.post(
+        f"/businesses/{biz_id}/payments/{chq}/allocations",
+        headers=_headers(tokens),
+        json={"invoice_id": inv_id, "amount": "20000.00"},
+    )
+    assert alloc.status_code == 201
+
+    s = client.get(
+        f"/businesses/{biz_id}/invoices/{inv_id}/summary?as_of=2026-12-26",
+        headers=_headers(tokens),
+    )
+    assert s.status_code == 200
+    data = s.json()
+    working = data["interest_working"]
+    assert len(working) == 3
+
+    assert working[0]["kind"] == "INTEREST"
+    assert working[0]["period_start"] == "2026-12-05"
+    assert working[0]["period_end"] == "2026-12-14"
+    assert working[0]["interest_bearing_base"] == "100000.00"
+    assert working[0]["amount"] == "513.70"
+
+    assert working[1]["kind"] == "PAYMENT"
+    assert working[1]["line_date"] == "2026-12-15"
+    assert working[1]["amount"] == "20000.00"
+    assert working[1]["applied_to_interest"] == "513.70"
+    assert working[1]["applied_to_principal"] == "19486.30"
+
+    assert working[2]["kind"] == "INTEREST"
+    assert working[2]["period_start"] == "2026-12-15"
+    assert working[2]["period_end"] == "2026-12-26"
+    assert working[2]["interest_bearing_base"] == "80513.70"
+    assert working[2]["amount"] == "496.32"
+
+    stretch_sum = sum(
+        Decimal(r["amount"]) for r in working if r["kind"] == "INTEREST"
+    )
+    assert stretch_sum == Decimal("1010.02")
+    assert data["balance_due"] == "81010.02"

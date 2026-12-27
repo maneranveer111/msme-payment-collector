@@ -1896,7 +1896,7 @@ export interface components {
             /** Contact Phone */
             contact_phone?: string | null;
             /** Reminder Language */
-            reminder_language?: ("en" | "hi" | "gu") | null;
+            reminder_language?: ("en" | "hi" | "gu" | "mr") | null;
         };
         /** BuyerCreate */
         BuyerCreate: {
@@ -2586,6 +2586,40 @@ export interface components {
             /** Closing Balance */
             closing_balance: string;
         };
+        /** InterestWorkingRowResponse */
+        InterestWorkingRowResponse: {
+            /** Kind */
+            kind: string;
+            /**
+             * Line Date
+             * Format: date
+             */
+            line_date: string;
+            /** Period Start */
+            period_start?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            /** Bank Rate */
+            bank_rate?: string | null;
+            /** Annual Rate */
+            annual_rate?: string | null;
+            /** Interest Bearing Base */
+            interest_bearing_base?: string | null;
+            /** Amount */
+            amount: string;
+            /** Is Partial */
+            is_partial?: boolean | null;
+            /** Applied To Interest */
+            applied_to_interest?: string | null;
+            /** Applied To Principal */
+            applied_to_principal?: string | null;
+            /** Principal After */
+            principal_after: string;
+            /** Interest Unpaid After */
+            interest_unpaid_after: string;
+            /** Balance After */
+            balance_after: string;
+        };
         /** InvoiceCancelRequest */
         InvoiceCancelRequest: {
             /** Reason */
@@ -2851,6 +2885,8 @@ export interface components {
             unverified_paid_total: string;
             limitation?: components["schemas"]["LimitationSummary"] | null;
             interest_schedule: components["schemas"]["InterestScheduleResponse"] | null;
+            /** Interest Working */
+            interest_working?: components["schemas"]["InterestWorkingRowResponse"][];
         };
         /** InvoiceUpdate */
         InvoiceUpdate: {
@@ -2904,6 +2940,14 @@ export interface components {
             interest_unpaid_after: string;
             /** Balance After */
             balance_after: string;
+            /** Period Start */
+            period_start?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            /** Applied To Interest */
+            applied_to_interest?: string | null;
+            /** Applied To Principal */
+            applied_to_principal?: string | null;
         };
         /** LimitationSummary */
         LimitationSummary: {
@@ -3108,6 +3152,8 @@ export interface components {
              * Format: uuid
              */
             invoice_id: string;
+            /** Invoice Number */
+            invoice_number?: string | null;
             /** Amount */
             amount: string;
             /** Created By */
@@ -3495,7 +3541,7 @@ export interface components {
              * @default en
              * @enum {string}
              */
-            language: "en" | "hi" | "gu";
+            language: "en" | "hi" | "gu" | "mr";
             /**
              * Channel
              * @default email
@@ -3562,7 +3608,7 @@ export interface components {
              * @default en
              * @enum {string}
              */
-            language: "en" | "hi" | "gu";
+            language: "en" | "hi" | "gu" | "mr";
             /**
              * Channel
              * @default email
