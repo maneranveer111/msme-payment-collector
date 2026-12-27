@@ -107,7 +107,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
       .getByRole("dialog")
       .getByRole("button", { name: /Confirm invoice/i })
       .click();
-    await expect(page.getByText("OVERDUE").first()).toBeVisible();
+    await expect(page.getByText("Overdue", { exact: true }).first()).toBeVisible();
 
     // Record owner-entered buyer_confirmed on 2026-10-20
     await page.getByRole("tab", { name: /Acceptance/i }).click();
@@ -215,7 +215,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
       .getByRole("dialog")
       .getByRole("button", { name: /Confirm invoice/i })
       .click();
-    await expect(page.getByText("OVERDUE").first()).toBeVisible();
+    await expect(page.getByText("Overdue", { exact: true }).first()).toBeVisible();
 
     await page.getByRole("tab", { name: /Acceptance/i }).click();
     await page.getByRole("button", { name: /Create buyer link/i }).click();
@@ -248,7 +248,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
 
     // Owner sees open dispute labelled "from buyer objection" and status DISPUTED
     await page.reload();
-    await expect(page.getByText("DISPUTED").first()).toBeVisible();
+    await expect(page.getByText("Disputed", { exact: true }).first()).toBeVisible();
     await page.getByRole("tab", { name: /Disputes/i }).click();
     await expect(page.getByText(/from buyer objection/i)).toBeVisible();
   });
@@ -279,7 +279,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     await expect(page.getByText("₹20,000.00")).toHaveCount(2); // 1 desktop row + 1 mobile card
 
     await page.goto(`/payments/${paymentId}`);
-    await expect(page.getByText("UNVERIFIED")).toBeVisible();
+    await expect(page.getByText("Unverified", { exact: true })).toBeVisible();
 
     // Mark deposited then cleared on 2026-12-20
     await page.getByRole("button", { name: /Mark deposited/i }).click();
@@ -393,7 +393,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
       .getByRole("dialog")
       .getByRole("button", { name: /Confirm invoice/i })
       .click();
-    await expect(page.getByText("OVERDUE").first()).toBeVisible();
+    await expect(page.getByText("Overdue", { exact: true }).first()).toBeVisible();
 
     await page.getByRole("tab", { name: /Acceptance/i }).click();
     await page.locator("#acc-kind").selectOption("buyer_confirmed");
@@ -409,7 +409,10 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     await expect(page.getByText(/Created \d+ reminder drafts/i)).toBeVisible();
 
     // Open INV-E2E-003 reminder
-    await page.getByRole("link", { name: /OVERDUE_/i }).first().click();
+    await page
+      .getByRole("link", { name: /(Pre-due|\d+\+ days overdue|Promise missed)/i })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/reminders\/[0-9a-f-]+$/);
     reminderId = page.url().split("/").pop()!;
 
@@ -427,7 +430,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
 
     await drainTicks();
     await page.reload();
-    await expect(page.getByText("sent").first()).toBeVisible();
+    await expect(page.getByText("Sent", { exact: true }).first()).toBeVisible();
   });
 
   test("S6: Claim wizard, generate pack, tick, download ZIP, mark filed", async ({
@@ -477,17 +480,21 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
       expect(entryNames).toContain(expected);
     }
     const readmeTxt = zip.readAsText("README.txt");
-    expect(readmeTxt).toContain("MSME ODR portal");
+    expect(readmeTxt).toContain("MSME ODR portal (odr.msme.gov.in)");
     expect(readmeTxt).not.toContain("Samadhaan");
+    const manifestTxt = zip.readAsText("evidence_manifest.txt");
+    expect(manifestTxt).toContain("no evidence documents");
+    const invoicesCsv = zip.readAsText("invoices.csv");
+    expect(invoicesCsv.split(/\r?\n/)[0]).toContain("acceptance_basis");
 
     // Mark as filed
     await page.getByRole("button", { name: /Mark as filed/i }).click();
     await page.locator("#filed-ref").fill("ODR-E2E-2026-001");
     await page.getByRole("dialog").getByRole("button", { name: /^Save$/i }).click();
-    await expect(page.getByText("filed").first()).toBeVisible();
+    await expect(page.getByText("Filed", { exact: true }).first()).toBeVisible();
 
     await page.goto(`/invoices/${inv1Id}`);
-    await expect(page.getByText("CLAIM_FILED").first()).toBeVisible();
+    await expect(page.getByText("Claim filed", { exact: true }).first()).toBeVisible();
   });
 
   test("S7: Staff role gating in separate browser context", async ({
@@ -534,7 +541,9 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     await expect(staffPage.getByRole("heading", { name: /No access/i })).toBeVisible();
 
     await staffPage.goto(`/reminders/${reminderId}`);
-    await expect(staffPage.getByText(/OVERDUE_/i).first()).toBeVisible();
+    await expect(
+      staffPage.getByText(/(Pre-due|\d+\+ days overdue|Promise missed)/i).first()
+    ).toBeVisible();
     await expect(staffPage.getByRole("button", { name: /Approve/i })).toHaveCount(0);
 
     // Staff can create a draft invoice but cannot confirm
