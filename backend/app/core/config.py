@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_DAYS: int = 14
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
     INTEREST_INCLUDES_GST: bool = True  # VERIFY: whether statutory interest runs on GST
-    PARTIAL_PERIOD_METHOD: str = "PRO_RATA_365"  # VERIFY: partial-month convention
+    PARTIAL_PERIOD_METHOD: str = "PRO_RATA_ACTUAL_PERIOD"  # VERIFY: partial-month convention
     ACCEPTANCE_LINK_DAYS: int = 30
     STORAGE_BACKEND: str = "local"
     STORAGE_LOCAL_DIR: str = str(Path(__file__).resolve().parents[2] / ".local_storage")

@@ -12,8 +12,8 @@ _TWO_PLACES = Decimal("0.01")
 
 class PartialPeriodMethod(str, Enum):
     NONE = "NONE"
-    PRO_RATA_365 = "PRO_RATA_365"  # VERIFY: default partial-month convention
-    PRO_RATA_ACTUAL_PERIOD = "PRO_RATA_ACTUAL_PERIOD"
+    PRO_RATA_365 = "PRO_RATA_365"
+    PRO_RATA_ACTUAL_PERIOD = "PRO_RATA_ACTUAL_PERIOD"  # VERIFY: default partial-month convention
 
 
 @dataclass(frozen=True)
@@ -40,7 +40,7 @@ def compute_interest_schedule(
     interest_start_date: date,
     as_of_date: date,
     rate_table: RateTable,
-    partial_method: PartialPeriodMethod = PartialPeriodMethod.PRO_RATA_365,
+    partial_method: PartialPeriodMethod = PartialPeriodMethod.PRO_RATA_ACTUAL_PERIOD,
 ) -> InterestSchedule:
     """Compute compound interest with monthly rests from interest_start_date through as_of_date."""
     if principal < Decimal("0"):

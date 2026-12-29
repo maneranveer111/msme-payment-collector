@@ -11,14 +11,14 @@ from sqlalchemy.orm import Session
 from app.api.deps import BusinessContext, get_business_context, require_role
 from app.core.audit import write_audit
 from app.core.config import get_settings
-from app.core.invoice_helpers import (                    
+from app.core.invoice_helpers import (
     compute_financial_year,
     compute_invoice_eligibility,
-    derive_invoice_dates_and_status,
     open_disputed_amount_for_invoice,
     today_ist,
 )
-from app.core.payment_helpers import (  
+from app.core.payment_helpers import (
+    compute_bulk_invoice_statuses,
     compute_invoice_ledger_bundle,
     invoice_write_off_and_claim_flags,
 )
@@ -193,13 +193,15 @@ def list_invoices(
     )
 
     as_of = today_ist()
+    status_map = compute_bulk_invoice_statuses(db, ctx.business.id, list(all_matching), as_of)
     enriched: list[InvoiceResponse] = []
     for inv in all_matching:
-        _, _, _, derived, _ = derive_invoice_dates_and_status(db, inv, as_of)
-        if status_filter and derived.value != status_filter.strip().upper():
+        st_str, warn_msg = status_map[inv.id]
+        if status_filter and st_str != status_filter.strip().upper():
             continue
         item = InvoiceResponse.model_validate(inv)
-        item.status = derived.value
+        item.status = st_str
+        item.needs_review_warning = warn_msg
         enriched.append(item)
 
     total = len(enriched)
@@ -214,9 +216,11 @@ def get_invoice(
     db: Session = Depends(get_db),
 ) -> InvoiceResponse:
     inv = _get_invoice_or_404(db, ctx.business.id, invoice_id)
-    _, _, _, derived, _ = derive_invoice_dates_and_status(db, inv, today_ist())
+    status_map = compute_bulk_invoice_statuses(db, ctx.business.id, [inv], today_ist())
+    st_str, warn_msg = status_map[inv.id]
     resp = InvoiceResponse.model_validate(inv)
-    resp.status = derived.value
+    resp.status = st_str
+    resp.needs_review_warning = warn_msg
     return resp
 
 
@@ -298,9 +302,12 @@ def update_invoice(
             detail="Duplicate invoice number in financial year",
         ) from exc
     db.refresh(inv)
-    _, _, _, derived, _ = derive_invoice_dates_and_status(db, inv, today_ist())
+    st_str, warn_msg = compute_bulk_invoice_statuses(
+        db, ctx.business.id, [inv], today_ist()
+    )[inv.id]
     resp = InvoiceResponse.model_validate(inv)
-    resp.status = derived.value
+    resp.status = st_str
+    resp.needs_review_warning = warn_msg
     return resp
 
 
@@ -384,9 +391,12 @@ def confirm_invoice(
     )
     db.commit()
     db.refresh(inv)
-    _, _, _, derived, _ = derive_invoice_dates_and_status(db, inv, today_ist())
+    st_str, warn_msg = compute_bulk_invoice_statuses(
+        db, ctx.business.id, [inv], today_ist()
+    )[inv.id]
     resp = InvoiceResponse.model_validate(inv)
-    resp.status = derived.value
+    resp.status = st_str
+    resp.needs_review_warning = warn_msg
     return resp
 
 

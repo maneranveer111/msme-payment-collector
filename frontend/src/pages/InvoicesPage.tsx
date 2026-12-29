@@ -30,6 +30,7 @@ const STATUS_OPTIONS = [
   "WRITTEN_OFF",
   "SETTLED",
   "CANCELLED",
+  "NEEDS_REVIEW",
 ];
 
 export function invoiceStatusTone(status: string | null | undefined): ChipTone {
@@ -41,6 +42,7 @@ export function invoiceStatusTone(status: string | null | undefined): ChipTone {
       return "red";
     case "DISPUTED":
     case "AWAITING_ACCEPTANCE":
+    case "NEEDS_REVIEW":
       return "amber";
     case "PART_PAID":
     case "CLAIM_FILED":

@@ -2,7 +2,7 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class DashboardTotals(BaseModel):
@@ -52,6 +52,11 @@ class BuyerDashboardRow(BaseModel):
     relationship_sensitive: bool
 
 
+class NeedsReviewItem(BaseModel):
+    invoice_id: uuid.UUID
+    invoice_number: str
+
+
 class DashboardResponse(BaseModel):
     as_of: date
     truncated: bool
@@ -66,3 +71,5 @@ class DashboardResponse(BaseModel):
     buyers: list[BuyerDashboardRow]
     expected_incoming_next_30_days: Decimal
     excluded_unknown_delay_amount: Decimal
+    needs_review_count: int = 0
+    needs_review: list[NeedsReviewItem] = Field(default_factory=list)

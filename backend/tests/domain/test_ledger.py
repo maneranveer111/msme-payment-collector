@@ -355,3 +355,120 @@ def test_l11_hypothesis_conservation_invariants(
     ):
         assert isinstance(val, Decimal)
         assert val == val.quantize(Decimal("0.01"))
+
+
+def test_bug1_payoff_independent_of_as_of() -> None:
+    table = _default_rate_table()
+    start = date(2026, 12, 5)
+    principal = Decimal("100000.00")
+
+    payoff = compute_ledger(
+        principal=principal,
+        non_interest_amount=Decimal("0.00"),
+        interest_start=start,
+        as_of=date(2026, 12, 19),
+        rate_table=table,
+        events=[],
+        payment_order=PaymentOrder.INTEREST_FIRST,
+    ).balance_due
+
+    ev = LedgerEvent(date(2026, 12, 20), payoff, LedgerEventKind.PAYMENT)
+    for check_date in (
+        date(2026, 12, 20),
+        date(2026, 12, 31),
+        date(2027, 1, 4),
+        date(2027, 1, 10),
+        date(2027, 3, 1),
+    ):
+        res = compute_ledger(
+            principal=principal,
+            non_interest_amount=Decimal("0.00"),
+            interest_start=start,
+            as_of=check_date,
+            rate_table=table,
+            events=[ev],
+            payment_order=PaymentOrder.INTEREST_FIRST,
+        )
+        assert res.balance_due == Decimal("0.00"), f"Failed at as_of={check_date}"
+
+
+@settings(max_examples=40)
+@given(
+    principal=st.decimals(min_value=Decimal("1000.00"), max_value=Decimal("500000.00"), places=2),
+    bank_rate=st.decimals(min_value=Decimal("1.00"), max_value=Decimal("10.00"), places=2),
+    start_day=st.integers(min_value=1, max_value=28),
+    ev_offset=st.integers(min_value=0, max_value=45),
+    pay_amt=st.decimals(min_value=Decimal("1.00"), max_value=Decimal("900.00"), places=2),
+    x_offset=st.integers(min_value=0, max_value=60),
+    y_extra=st.integers(min_value=0, max_value=60),
+    order=st.sampled_from(list(PaymentOrder)),
+)
+def test_bug1_hypothesis_as_of_monotonic_prefix(
+    principal: Decimal,
+    bank_rate: Decimal,
+    start_day: int,
+    ev_offset: int,
+    pay_amt: Decimal,
+    x_offset: int,
+    y_extra: int,
+    order: PaymentOrder,
+) -> None:
+    start = date(2026, 11, start_day)
+    table = RateTable([RateEntry(date(2020, 1, 1), bank_rate)])
+    ev_date = start + timedelta(days=ev_offset)
+    events = [LedgerEvent(ev_date, pay_amt, LedgerEventKind.PAYMENT, seq=1)]
+    x = start + timedelta(days=x_offset)
+    y = x + timedelta(days=y_extra)
+
+    # Event accepted at its own date must be accepted at every later as_of
+    compute_ledger(principal, Decimal("0.00"), start, ev_date, table, events, payment_order=order)
+    res_x = compute_ledger(principal, Decimal("0.00"), start, x, table, events, payment_order=order)
+    res_y = compute_ledger(principal, Decimal("0.00"), start, y, table, events, payment_order=order)
+
+    # All non-open lines strictly before x (and all event lines <= x) are identical
+    lines_x = [
+        ln for ln in res_x.lines
+        if ln.line_date <= x and (ln.line_date < x or ln.kind != "INTEREST")
+    ]
+    lines_y_prefix = [
+        ln for ln in res_y.lines
+        if ln.line_date <= x and (ln.line_date < x or ln.kind != "INTEREST")
+    ]
+    assert lines_x == lines_y_prefix
+
+
+def test_bug2_early_payments_before_interest_start() -> None:
+    table = _default_rate_table()
+    start = date(2026, 12, 5)
+    principal = Decimal("100000.00")
+
+    # Full early payment on 2026-11-20 -> 0.00 at 2026-12-01 and 2027-02-04 with 0 interest
+    full_ev = [LedgerEvent(date(2026, 11, 20), Decimal("100000.00"), LedgerEventKind.PAYMENT)]
+    r_before = compute_ledger(principal, Decimal("0.00"), start, date(2026, 12, 1), table, full_ev)
+    assert r_before.balance_due == Decimal("0.00")
+    assert len(r_before.lines) == 1
+    assert r_before.lines[0].amount == Decimal("100000.00")
+
+    r_after = compute_ledger(principal, Decimal("0.00"), start, date(2027, 2, 4), table, full_ev)
+    assert r_after.balance_due == Decimal("0.00")
+    assert r_after.total_interest_charged == Decimal("0.00")
+
+    # Partial early payment reduces principal and later interest base
+    part_ev = [LedgerEvent(date(2026, 11, 20), Decimal("40000.00"), LedgerEventKind.PAYMENT)]
+    r_part_before = compute_ledger(principal, Decimal("0.00"), start, date(2026, 12, 1), table, part_ev)
+    assert r_part_before.balance_due == Decimal("60000.00")
+    assert r_part_before.principal_remaining == Decimal("60000.00")
+
+    r_part_later = compute_ledger(principal, Decimal("0.00"), start, date(2027, 1, 4), table, part_ev)
+    assert r_part_later.total_interest_charged == Decimal("937.50")  # 60000 * 18.75% / 12
+
+    # Overpayment before interest_start raises OverpaymentError
+    over_ev = [LedgerEvent(date(2026, 11, 20), Decimal("100000.01"), LedgerEventKind.PAYMENT)]
+    with pytest.raises(OverpaymentError):
+        compute_ledger(principal, Decimal("0.00"), start, date(2026, 12, 1), table, over_ev)
+
+    # Event dated after as_of is ignored
+    future_ev = [LedgerEvent(date(2026, 12, 2), Decimal("50000.00"), LedgerEventKind.PAYMENT)]
+    r_fut = compute_ledger(principal, Decimal("0.00"), start, date(2026, 12, 1), table, future_ev)
+    assert r_fut.balance_due == Decimal("100000.00")
+    assert r_fut.lines == ()

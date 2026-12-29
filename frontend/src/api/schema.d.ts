@@ -2314,6 +2314,13 @@ export interface components {
             expected_incoming_next_30_days: string;
             /** Excluded Unknown Delay Amount */
             excluded_unknown_delay_amount: string;
+            /**
+             * Needs Review Count
+             * @default 0
+             */
+            needs_review_count: number;
+            /** Needs Review */
+            needs_review?: components["schemas"]["NeedsReviewItem"][];
         };
         /** DashboardTotals */
         DashboardTotals: {
@@ -2838,6 +2845,8 @@ export interface components {
             updated_at: string;
             /** Status */
             status?: string | null;
+            /** Needs Review Warning */
+            needs_review_warning?: string | null;
         };
         /** InvoiceSummaryResponse */
         InvoiceSummaryResponse: {
@@ -3076,6 +3085,16 @@ export interface components {
             business_name: string;
             /** Role */
             role: string;
+        };
+        /** NeedsReviewItem */
+        NeedsReviewItem: {
+            /**
+             * Invoice Id
+             * Format: uuid
+             */
+            invoice_id: string;
+            /** Invoice Number */
+            invoice_number: string;
         };
         /** NotificationListResponse */
         NotificationListResponse: {

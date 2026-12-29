@@ -771,22 +771,200 @@ def test_invoice_summary_interest_working_with_payment_stretches(
     assert working[0]["period_start"] == "2026-12-05"
     assert working[0]["period_end"] == "2026-12-14"
     assert working[0]["interest_bearing_base"] == "100000.00"
-    assert working[0]["amount"] == "513.70"
+    assert working[0]["amount"] == "504.03"
 
     assert working[1]["kind"] == "PAYMENT"
     assert working[1]["line_date"] == "2026-12-15"
     assert working[1]["amount"] == "20000.00"
-    assert working[1]["applied_to_interest"] == "513.70"
-    assert working[1]["applied_to_principal"] == "19486.30"
+    assert working[1]["applied_to_interest"] == "504.03"
+    assert working[1]["applied_to_principal"] == "19495.97"
 
     assert working[2]["kind"] == "INTEREST"
     assert working[2]["period_start"] == "2026-12-15"
     assert working[2]["period_end"] == "2026-12-26"
-    assert working[2]["interest_bearing_base"] == "80513.70"
-    assert working[2]["amount"] == "496.32"
+    assert working[2]["interest_bearing_base"] == "80504.03"
+    assert working[2]["amount"] == "486.92"
 
     stretch_sum = sum(
         Decimal(r["amount"]) for r in working if r["kind"] == "INTEREST"
     )
-    assert stretch_sum == Decimal("1010.02")
-    assert data["balance_due"] == "81010.02"
+    assert stretch_sum == Decimal("990.95")
+    assert data["balance_due"] == "80990.95"
+
+
+def test_bug2_api_early_payment_settled_and_no_reminder_draft(
+    client: TestClient, db_session: Session
+) -> None:
+    from app.jobs.handlers import handle_generate_reminders
+    from app.models.reminder import Reminder
+    from sqlalchemy import select
+
+    tokens, biz_id, buyer_id = _setup_biz_buyer(client, "EarlyPay")
+    inv_id = _seed_confirmed_invoice_sql(db_session, biz_id, buyer_id)
+    # Delivery 2026-10-20 + 45 days -> appointed_day 2026-12-04, interest_start 2026-12-05
+
+    pmt = client.post(
+        f"/businesses/{biz_id}/payments",
+        headers=_headers(tokens),
+        json={
+            "buyer_id": buyer_id,
+            "mode": "upi",
+            "amount": "100000.00",
+            "received_on": "2026-11-20",
+            "reference": "EARLY-UPI-1",
+        },
+    ).json()["id"]
+    alloc = client.post(
+        f"/businesses/{biz_id}/payments/{pmt}/allocations",
+        headers=_headers(tokens),
+        json={"invoice_id": inv_id, "amount": "100000.00"},
+    )
+    assert alloc.status_code == 201
+
+    s = client.get(
+        f"/businesses/{biz_id}/invoices/{inv_id}/summary?as_of=2026-12-01",
+        headers=_headers(tokens),
+    )
+    assert s.status_code == 200
+    assert s.json()["balance_due"] == "0.00"
+    assert s.json()["status"] == "SETTLED"
+
+    # Reminder generation on 2026-12-02 (PRE_DUE window) creates NO draft
+    res = handle_generate_reminders(
+        db_session, {"business_id": biz_id, "day": "2026-12-02"}
+    )
+    assert res["drafts_created"] == 0
+    rems = db_session.execute(
+        select(Reminder).where(Reminder.invoice_id == uuid.UUID(inv_id))
+    ).scalars().all()
+    assert rems == []
+
+
+def test_bug3_invoice_list_detail_summary_status_and_sql_count(
+    client: TestClient, db_session: Session
+) -> None:
+    from sqlalchemy import event
+
+    tokens, biz_id, buyer_id = _setup_biz_buyer(client, "ListStatusCo")
+    h = _headers(tokens)
+
+    # Create 6 invoices covering different statuses
+    inv_settled = _seed_confirmed_invoice_sql(db_session, biz_id, buyer_id)
+    inv_part = _seed_confirmed_invoice_sql(db_session, biz_id, buyer_id)
+    inv_claim = _seed_confirmed_invoice_sql(db_session, biz_id, buyer_id)
+    inv_wo = _seed_confirmed_invoice_sql(db_session, biz_id, buyer_id)
+    inv_overdue = _seed_confirmed_invoice_sql(db_session, biz_id, buyer_id)
+    inv_draft = client.post(
+        f"/businesses/{biz_id}/invoices",
+        headers=h,
+        json={
+            "buyer_id": buyer_id,
+            "invoice_number": "INV-DRAFT-1",
+            "invoice_date": "2026-10-20",
+            "supply_date": "2026-10-20",
+            "activity": "manufacturing",
+            "taxable_value": "10000.00",
+            "gst_amount": "0.00",
+            "has_written_agreement": False,
+        },
+    ).json()["id"]
+
+    # Settle inv_settled
+    p1 = client.post(
+        f"/businesses/{biz_id}/payments",
+        headers=h,
+        json={
+            "buyer_id": buyer_id,
+            "mode": "upi",
+            "amount": "200000.00",
+            "received_on": "2026-11-20",
+            "reference": "SETTLE-1",
+        },
+    ).json()["id"]
+    client.post(
+        f"/businesses/{biz_id}/payments/{p1}/allocations",
+        headers=h,
+        json={"invoice_id": inv_settled, "amount": "100000.00"},
+    )
+    # Part-pay inv_part
+    p2 = client.post(
+        f"/businesses/{biz_id}/payments",
+        headers=h,
+        json={
+            "buyer_id": buyer_id,
+            "mode": "upi",
+            "amount": "10000.00",
+            "received_on": "2026-11-25",
+            "reference": "PART-1",
+        },
+    ).json()["id"]
+    client.post(
+        f"/businesses/{biz_id}/payments/{p2}/allocations",
+        headers=h,
+        json={"invoice_id": inv_part, "amount": "10000.00"},
+    )
+    # Write off inv_wo
+    client.post(
+        f"/businesses/{biz_id}/invoices/{inv_wo}/write-off",
+        headers=h,
+        json={"reason": "Bad debt"},
+    )
+    # File claim on inv_claim
+    cl = client.post(
+        f"/businesses/{biz_id}/claims",
+        headers=h,
+        json={"buyer_id": buyer_id, "invoice_ids": [inv_claim], "as_of": "2026-12-26"},
+    ).json()["id"]
+    db_session.execute(
+        text("UPDATE claims SET status = 'filed' WHERE id = :cid"),
+        {"cid": uuid.UUID(cl)},
+    )
+    db_session.commit()
+
+    # Verify list, detail, and summary match for all 6
+    lst = client.get(f"/businesses/{biz_id}/invoices?limit=50", headers=h).json()
+    by_id = {it["id"]: it["status"] for it in lst["items"]}
+    assert by_id[inv_settled] == "SETTLED"
+    assert by_id[inv_part] == "PART_PAID"
+    assert by_id[inv_claim] == "CLAIM_FILED"
+    assert by_id[inv_wo] == "WRITTEN_OFF"
+    assert by_id[inv_overdue] == "OVERDUE"
+    assert by_id[inv_draft] == "DRAFT"
+
+    for iid in (inv_settled, inv_part, inv_claim, inv_wo, inv_overdue, inv_draft):
+        det = client.get(f"/businesses/{biz_id}/invoices/{iid}", headers=h).json()
+        summ = client.get(f"/businesses/{biz_id}/invoices/{iid}/summary", headers=h).json()
+        assert det["status"] == by_id[iid]
+        assert summ["status"] == by_id[iid]
+
+    # Filter status=SETTLED returns inv_settled
+    f_settled = client.get(
+        f"/businesses/{biz_id}/invoices?status=SETTLED", headers=h
+    ).json()
+    assert [it["id"] for it in f_settled["items"]] == [inv_settled]
+
+    # Add more invoices up to 30 and assert constant SQL statement count <= 12
+    for _ in range(24):
+        _seed_confirmed_invoice_sql(db_session, biz_id, buyer_id)
+
+    sql_count = 0
+
+    def _count_sql(*_a, **_kw):
+        nonlocal sql_count
+        sql_count += 1
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", _count_sql)
+    try:
+        r30 = client.get(f"/businesses/{biz_id}/invoices?limit=50", headers=h)
+        assert r30.status_code == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", _count_sql)
+    assert sql_count <= 12
+
+    # Pagination page 2 with status=OVERDUE
+    p2_res = client.get(
+        f"/businesses/{biz_id}/invoices?status=OVERDUE&limit=2&offset=2", headers=h
+    ).json()
+    assert len(p2_res["items"]) == 2
+    assert p2_res["total"] >= 25

@@ -185,7 +185,7 @@ def _evaluate_readiness(
             try:
                 bundle = compute_invoice_ledger_bundle(db, inv, as_of=as_of)
             except ValueError as exc:
-                blockers.append(str(exc))
+                blockers.append(f"ledger needs review: {exc}")
 
         if bundle is not None:
             if bundle.acceptance_date is None or bundle.appointed_day is None:

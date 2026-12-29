@@ -20,8 +20,10 @@ from app.domain.ledger import (
     PaymentOrder,
     compute_ledger,
 )
+from app.domain.lifecycle import InvoiceStatus, derive_status
 from app.models.acceptance import AcceptanceEvent
 from app.models.claim import Claim, ClaimInvoice, InvoiceWriteOff
+from app.models.dispute import Dispute
 from app.models.invoice import Invoice
 from app.models.payment import (
     Adjustment,
@@ -385,3 +387,219 @@ def invoice_write_off_and_claim_flags(
         )
     ).scalar_one_or_none()
     return (wo is not None, cf is not None)
+
+
+def compute_bulk_invoice_statuses(
+    db: Session,
+    business_id: uuid.UUID,
+    invoices: list[Invoice],
+    as_of: date,
+) -> dict[uuid.UUID, tuple[str, str | None]]:
+    """Compute (status, needs_review_warning) for many invoices in a fixed number of SQL queries."""
+    if not invoices:
+        return {}
+
+    settings = get_settings()
+    includes_gst = settings.INTEREST_INCLUDES_GST
+    partial_method = PartialPeriodMethod(settings.PARTIAL_PERIOD_METHOD)
+    payment_order = PaymentOrder(settings.PAYMENT_ORDER)
+
+    inv_ids = [inv.id for inv in invoices]
+    acc_events_by_inv: dict[uuid.UUID, list[AcceptanceEvent]] = {}
+    for ae in db.execute(
+        select(AcceptanceEvent).where(
+            AcceptanceEvent.business_id == business_id,
+            AcceptanceEvent.invoice_id.in_(inv_ids),
+        )
+    ).scalars():
+        acc_events_by_inv.setdefault(ae.invoice_id, []).append(ae)
+
+    allocs_by_inv_pmt: dict[uuid.UUID, dict[uuid.UUID, Decimal]] = {}
+    payment_ids_set: set[uuid.UUID] = set()
+    for al in db.execute(
+        select(PaymentAllocation).where(
+            PaymentAllocation.business_id == business_id,
+            PaymentAllocation.invoice_id.in_(inv_ids),
+        )
+    ).scalars():
+        pmap = allocs_by_inv_pmt.setdefault(al.invoice_id, {})
+        pmap[al.payment_id] = (pmap.get(al.payment_id, Decimal("0.00")) + al.amount).quantize(
+            Decimal("0.01")
+        )
+        payment_ids_set.add(al.payment_id)
+
+    payment_info_by_pid: dict[uuid.UUID, PaymentStatusInfo] = {}
+    if payment_ids_set:
+        pids = list(payment_ids_set)
+        payments: dict[uuid.UUID, Payment] = {}
+        pevents_by_pid: dict[uuid.UUID, list[PaymentEvent]] = {}
+        for pmt, pe in db.execute(
+            select(Payment, PaymentEvent)
+            .outerjoin(
+                PaymentEvent,
+                (PaymentEvent.payment_id == Payment.id)
+                & (PaymentEvent.business_id == business_id),
+            )
+            .where(
+                Payment.business_id == business_id,
+                Payment.id.in_(pids),
+            )
+        ).all():
+            payments[pmt.id] = pmt
+            if pe is not None:
+                pevents_by_pid.setdefault(pmt.id, []).append(pe)
+        payment_info_by_pid = {
+            pid: derive_payment_status(p, pevents_by_pid.get(pid, []))
+            for pid, p in payments.items()
+        }
+
+    adjs_by_inv: dict[uuid.UUID, list[Adjustment]] = {}
+    for adj, void_id in db.execute(
+        select(Adjustment, AdjustmentVoid.adjustment_id)
+        .outerjoin(
+            AdjustmentVoid,
+            (AdjustmentVoid.adjustment_id == Adjustment.id)
+            & (AdjustmentVoid.business_id == business_id),
+        )
+        .where(
+            Adjustment.business_id == business_id,
+            Adjustment.invoice_id.in_(inv_ids),
+        )
+        .order_by(Adjustment.effective_on.asc(), Adjustment.created_at.asc())
+    ).all():
+        if void_id is None:
+            adjs_by_inv.setdefault(adj.invoice_id, []).append(adj)
+
+    open_dispute_inv_ids: set[uuid.UUID] = set()
+    for disp in db.execute(
+        select(Dispute.invoice_id).where(
+            Dispute.business_id == business_id,
+            Dispute.invoice_id.in_(inv_ids),
+            Dispute.status == "open",
+        )
+    ).scalars():
+        open_dispute_inv_ids.add(disp)
+
+    written_off_ids = {
+        r[0]
+        for r in db.execute(
+            select(InvoiceWriteOff.invoice_id).where(
+                InvoiceWriteOff.business_id == business_id,
+                InvoiceWriteOff.invoice_id.in_(inv_ids),
+            )
+        ).all()
+    }
+    filed_claim_inv_ids = {
+        r[0]
+        for r in db.execute(
+            select(ClaimInvoice.invoice_id)
+            .join(Claim, Claim.id == ClaimInvoice.claim_id)
+            .where(
+                Claim.business_id == business_id,
+                ClaimInvoice.business_id == business_id,
+                ClaimInvoice.invoice_id.in_(inv_ids),
+                Claim.status == "filed",
+            )
+        ).all()
+    }
+
+    rate_table = load_rate_table(db)
+    results: dict[uuid.UUID, tuple[str, str | None]] = {}
+
+    for inv in invoices:
+        if inv.cancelled_at is not None:
+            results[inv.id] = (InvoiceStatus.CANCELLED.value, None)
+            continue
+        if inv.confirmed_at is None:
+            results[inv.id] = (InvoiceStatus.DRAFT.value, None)
+            continue
+
+        acc_date = resolve_acceptance_date(inv, acc_events_by_inv.get(inv.id, []))
+        app_day = (
+            domain_appointed_day(
+                acc_date,
+                has_written_agreement=inv.has_written_agreement,
+                agreed_days=inv.agreed_days,
+            )
+            if acc_date is not None
+            else None
+        )
+        int_start = domain_interest_start(app_day) if app_day is not None else None
+
+        events: list[LedgerEvent] = []
+        total_paid = Decimal("0.00")
+        total_adj = Decimal("0.00")
+        seq = 0
+        for pid, net_amt in allocs_by_inv_pmt.get(inv.id, {}).items():
+            if net_amt <= Decimal("0.00"):
+                continue
+            pinfo = payment_info_by_pid.get(pid)
+            if pinfo is None or pinfo.state != DerivedPaymentState.EFFECTIVE or pinfo.effective_on is None:
+                continue
+            seq += 1
+            events.append(
+                LedgerEvent(
+                    event_date=pinfo.effective_on,
+                    amount=net_amt,
+                    kind=LedgerEventKind.PAYMENT,
+                    seq=seq,
+                )
+            )
+            total_paid += net_amt
+
+        for adj in adjs_by_inv.get(inv.id, []):
+            seq += 1
+            kind = (
+                LedgerEventKind.INTEREST_WAIVER
+                if adj.kind == "interest_waiver"
+                else LedgerEventKind.PRINCIPAL_ADJUSTMENT
+            )
+            amt = Decimal(str(adj.amount)).quantize(Decimal("0.01"))
+            events.append(
+                LedgerEvent(
+                    event_date=adj.effective_on,
+                    amount=amt,
+                    kind=kind,
+                    seq=seq,
+                )
+            )
+            if kind == LedgerEventKind.PRINCIPAL_ADJUSTMENT:
+                total_adj += amt
+
+        principal_base = inv.total_amount if includes_gst else inv.taxable_value
+        non_interest_base = Decimal("0.00") if includes_gst else inv.gst_amount
+
+        try:
+            if int_start is not None:
+                led = compute_ledger(
+                    principal=principal_base,
+                    non_interest_amount=non_interest_base,
+                    interest_start=int_start,
+                    as_of=as_of,
+                    rate_table=rate_table,
+                    events=events,
+                    partial_method=partial_method,
+                    payment_order=payment_order,
+                )
+                balance_due = led.balance_due
+            else:
+                balance_due = max(Decimal("0.00"), inv.total_amount - total_paid - total_adj)
+        except ValueError as exc:
+            results[inv.id] = (InvoiceStatus.NEEDS_REVIEW.value, str(exc))
+            continue
+
+        status_val = derive_status(
+            confirmed=True,
+            cancelled=False,
+            acceptance_date=acc_date,
+            appointed_day=app_day,
+            as_of=as_of,
+            balance_due=balance_due,
+            paid_total=total_paid,
+            has_open_dispute=inv.id in open_dispute_inv_ids,
+            written_off=inv.id in written_off_ids,
+            claim_filed=inv.id in filed_claim_inv_ids,
+        )
+        results[inv.id] = (status_val.value, None)
+
+    return results

@@ -649,8 +649,8 @@ def test_claim_pack_interest_working_with_payment_and_part2_fields(
                 page.extract_text() or ""
                 for page in PdfReader(io.BytesIO(zf.read("statement_of_account.pdf"))).pages
             )
-            assert "513.70" in pdf_text
-            assert "496.32" in pdf_text
+            assert "504.03" in pdf_text
+            assert "486.92" in pdf_text
             assert "1,130.14" not in pdf_text
             assert "26/12/2026" in pdf_text
 

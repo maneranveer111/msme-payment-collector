@@ -85,6 +85,21 @@ export function DashboardPage() {
         </div>
       )}
 
+      {(data.needs_review_count ?? 0) > 0 && (
+        <div
+          role="alert"
+          className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>{t("dashboard.needsReviewNotice", { count: data.needs_review_count })}</span>
+          <Link
+            to="/invoices?status=NEEDS_REVIEW"
+            className="inline-flex min-h-11 items-center font-semibold text-amber-950 underline"
+          >
+            {t("dashboard.viewNeedsReview")}
+          </Link>
+        </div>
+      )}
+
       {isEmpty ? (
         <section className="rounded-xl border border-slate-200 bg-white p-8 text-center space-y-4">
           <p className="text-base font-medium text-slate-800">

@@ -168,7 +168,25 @@ def handle_generate_reminders(db: Session, payload: dict[str, Any]) -> dict[str,
 
         try:
             bundle = compute_invoice_ledger_bundle(db, inv, as_of=day)
-        except ValueError:
+        except ValueError as exc:
+            existing_nr = db.execute(
+                select(Notification.id).where(
+                    Notification.business_id == business_id,
+                    Notification.kind == "ledger_needs_review",
+                    Notification.created_at >= datetime.combine(day, datetime.min.time(), tzinfo=IST),
+                )
+            ).scalar_one_or_none()
+            if existing_nr is None:
+                db.add(
+                    Notification(
+                        business_id=business_id,
+                        user_id=None,
+                        kind="ledger_needs_review",
+                        title="Some invoices need ledger review",
+                        body=f"Invoice {inv.invoice_number} could not be computed ({exc}). Review invoices marked NEEDS_REVIEW.",
+                        link="/invoices?status=NEEDS_REVIEW",
+                    )
+                )
             continue
 
         open_disputed = open_disputed_amount_for_invoice(db, business_id, inv.id)
@@ -587,7 +605,25 @@ def handle_limitation_watch(db: Session, payload: dict[str, Any]) -> dict[str, A
     for inv in invoices:
         try:
             bundle = compute_invoice_ledger_bundle(db, inv, as_of=day)
-        except ValueError:
+        except ValueError as exc:
+            existing_nr = db.execute(
+                select(Notification.id).where(
+                    Notification.business_id == business_id,
+                    Notification.kind == "ledger_needs_review",
+                    Notification.created_at >= datetime.combine(day, datetime.min.time(), tzinfo=IST),
+                )
+            ).scalar_one_or_none()
+            if existing_nr is None:
+                db.add(
+                    Notification(
+                        business_id=business_id,
+                        user_id=None,
+                        kind="ledger_needs_review",
+                        title="Some invoices need ledger review",
+                        body=f"Invoice {inv.invoice_number} could not be computed ({exc}). Review invoices marked NEEDS_REVIEW.",
+                        link="/invoices?status=NEEDS_REVIEW",
+                    )
+                )
             continue
         if bundle.appointed_day is None:
             continue

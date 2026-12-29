@@ -50,6 +50,7 @@ from app.schemas.dashboard import (
     DashboardResponse,
     DashboardTotals,
     LimitationWarningItem,
+    NeedsReviewItem,
     ReceivedLast30Days,
 )
 
@@ -233,6 +234,8 @@ def compute_business_dashboard(
     buyer_delay_samples: dict[uuid.UUID, list[tuple[Decimal, date, date]]] = {}
     buyer_agg: dict[uuid.UUID, dict] = {}
     open_invoice_projections: list[tuple[uuid.UUID, date | None, Decimal]] = []
+    needs_review_count = 0
+    needs_review_items: list[NeedsReviewItem] = []
 
     for inv in invoices:
         acc_dt, app_dt, int_st = inv_dates[inv.id]
@@ -299,11 +302,13 @@ def compute_business_dashboard(
                     partial_method=partial_method,
                     payment_order=payment_order,
                 )
-            except ValueError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail=str(exc),
-                ) from exc
+            except ValueError:
+                needs_review_count += 1
+                if len(needs_review_items) < 10:
+                    needs_review_items.append(
+                        NeedsReviewItem(invoice_id=inv.id, invoice_number=inv.invoice_number)
+                    )
+                continue
             inv_princ = ledger_res.principal_remaining
             inv_int = ledger_res.interest_unpaid_total
             inv_bal = ledger_res.balance_due
@@ -509,4 +514,6 @@ def compute_business_dashboard(
         buyers=buyer_rows,
         expected_incoming_next_30_days=expected_30,
         excluded_unknown_delay_amount=excluded_unknown,
+        needs_review_count=needs_review_count,
+        needs_review=needs_review_items,
     )

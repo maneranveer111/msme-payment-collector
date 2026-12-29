@@ -125,7 +125,9 @@
     "avgDelay": "सरासरी विलंब (दिवस)",
     "samples": "{{count}} नमुने",
     "sensitive": "संवेदनशील",
-    "noBuyersYet": "दाखवण्यासाठी कोणतीही खरेदीदार थकबाकी नाही."
+    "noBuyersYet": "दाखवण्यासाठी कोणतीही खरेदीदार थकबाकी नाही.",
+    "needsReviewNotice": "{{count}} बिलांची तपासणी आवश्यक आहे.",
+    "viewNeedsReview": "बिले पहा"
   },
   "buyers": {
     "title": "खरेदीदार",
@@ -559,7 +561,8 @@
       "SETTLED": "पूर्ण भरणा",
       "WRITTEN_OFF": "निर्लेखित",
       "CLAIM_FILED": "दावा दाखल",
-      "CANCELLED": "रद्द"
+      "CANCELLED": "रद्द",
+      "NEEDS_REVIEW": "तपासणी आवश्यक"
     },
     "paymentState": {
       "RECEIVED": "प्राप्त",

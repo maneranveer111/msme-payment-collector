@@ -161,3 +161,88 @@ def test_dashboard_matches_summaries_and_query_count_under_25_for_50_invoices(
     ).json()
     expected_total_bal = Decimal(s0["balance_due"]) * 50
     assert Decimal(djson["totals"]["balance_due"]) == expected_total_bal
+
+
+def test_bug4_dashboard_resilient_to_impossible_invoice_ledger(
+    client: TestClient, db_session: Session
+) -> None:
+    _, tok = _register_and_login(client, "ResilientDash")
+    h = _headers(tok)
+    biz_id = client.post(
+        "/businesses",
+        headers=h,
+        json={
+            "name": "Resilient Biz",
+            "udyam_number": "UDYAM-MH-01-0000222",
+            "udyam_date": "2024-01-01",
+            "enterprise_class": "micro",
+            "activity": "manufacturing",
+        },
+    ).json()["id"]
+    buyer_id = client.post(
+        f"/businesses/{biz_id}/buyers",
+        headers=h,
+        json={"name": "Dash Buyer"},
+    ).json()["id"]
+
+    good_inv = Invoice(
+        business_id=uuid.UUID(biz_id),
+        buyer_id=uuid.UUID(buyer_id),
+        invoice_number="INV-GOOD",
+        invoice_date=date(2026, 10, 20),
+        financial_year="2026-27",
+        supply_date=date(2026, 10, 20),
+        delivery_date=date(2026, 10, 20),
+        activity="manufacturing",
+        taxable_value=Decimal("10000.00"),
+        gst_amount=Decimal("0.00"),
+        total_amount=Decimal("10000.00"),
+        has_written_agreement=True,
+        agreed_days=45,
+        confirmed_at=datetime.now(timezone.utc),
+    )
+    bad_inv = Invoice(
+        business_id=uuid.UUID(biz_id),
+        buyer_id=uuid.UUID(buyer_id),
+        invoice_number="INV-BAD",
+        invoice_date=date(2026, 10, 20),
+        financial_year="2026-27",
+        supply_date=date(2026, 10, 20),
+        delivery_date=date(2026, 10, 20),
+        activity="manufacturing",
+        taxable_value=Decimal("10000.00"),
+        gst_amount=Decimal("0.00"),
+        total_amount=Decimal("10000.00"),
+        has_written_agreement=True,
+        agreed_days=45,
+        confirmed_at=datetime.now(timezone.utc),
+    )
+    db_session.add_all([good_inv, bad_inv])
+    db_session.flush()
+
+    pmt = Payment(
+        business_id=uuid.UUID(biz_id),
+        buyer_id=uuid.UUID(buyer_id),
+        mode="cash",
+        amount=Decimal("50000.00"),
+        received_on=date(2026, 12, 10),
+    )
+    db_session.add(pmt)
+    db_session.flush()
+    db_session.add(
+        PaymentAllocation(
+            business_id=uuid.UUID(biz_id),
+            payment_id=pmt.id,
+            invoice_id=bad_inv.id,
+            amount=Decimal("50000.00"),
+        )
+    )
+    db_session.commit()
+
+    res = client.get(f"/businesses/{biz_id}/dashboard?as_of=2026-12-26", headers=h)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["needs_review_count"] == 1
+    assert len(body["needs_review"]) == 1
+    assert body["needs_review"][0]["invoice_id"] == str(bad_inv.id)
+    assert body["needs_review"][0]["invoice_number"] == "INV-BAD"

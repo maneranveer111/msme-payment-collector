@@ -125,7 +125,9 @@
     "avgDelay": "સરેરાશ વિલંબ (દિવસ)",
     "samples": "{{count}} નમૂના",
     "sensitive": "સંવેદનશીલ",
-    "noBuyersYet": "બતાવવા માટે કોઈ ખરીદદાર બાકી નથી."
+    "noBuyersYet": "બતાવવા માટે કોઈ ખરીદદાર બાકી નથી.",
+    "needsReviewNotice": "{{count}} ઇન્વોઇસની ખાતાવહી સમીક્ષા જરૂરી છે.",
+    "viewNeedsReview": "ઇન્વોઇસ જુઓ"
   },
   "buyers": {
     "title": "ખરીદદારો",
@@ -559,7 +561,8 @@
       "SETTLED": "ચૂકતે",
       "WRITTEN_OFF": "માંડવાળ",
       "CLAIM_FILED": "દાવો દાખલ",
-      "CANCELLED": "રદ"
+      "CANCELLED": "રદ",
+      "NEEDS_REVIEW": "સમીક્ષા જરૂરી"
     },
     "paymentState": {
       "RECEIVED": "પ્રાપ્ત",

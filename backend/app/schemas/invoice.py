@@ -181,6 +181,7 @@ class InvoiceResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     status: str | None = None
+    needs_review_warning: str | None = None
 
 
 class InvoiceListResponse(BaseModel):

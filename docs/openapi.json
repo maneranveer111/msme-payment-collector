@@ -8941,6 +8941,18 @@
           "excluded_unknown_delay_amount": {
             "type": "string",
             "title": "Excluded Unknown Delay Amount"
+          },
+          "needs_review_count": {
+            "type": "integer",
+            "title": "Needs Review Count",
+            "default": 0
+          },
+          "needs_review": {
+            "items": {
+              "$ref": "#/components/schemas/NeedsReviewItem"
+            },
+            "type": "array",
+            "title": "Needs Review"
           }
         },
         "type": "object",
@@ -10390,6 +10402,17 @@
               }
             ],
             "title": "Status"
+          },
+          "needs_review_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs Review Warning"
           }
         },
         "type": "object",
@@ -11128,6 +11151,25 @@
           "role"
         ],
         "title": "MembershipSummary"
+      },
+      "NeedsReviewItem": {
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Invoice Id"
+          },
+          "invoice_number": {
+            "type": "string",
+            "title": "Invoice Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "invoice_id",
+          "invoice_number"
+        ],
+        "title": "NeedsReviewItem"
       },
       "NotificationListResponse": {
         "properties": {

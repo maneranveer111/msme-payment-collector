@@ -125,7 +125,9 @@
     "avgDelay": "औसत विलंब (दिन)",
     "samples": "{{count}} नमूने",
     "sensitive": "संवेदनशील",
-    "noBuyersYet": "दिखाने के लिए कोई खरीदार बकाया नहीं है।"
+    "noBuyersYet": "दिखाने के लिए कोई खरीदार बकाया नहीं है।",
+    "needsReviewNotice": "{{count}} चालान की खाता बही समीक्षा आवश्यक है।",
+    "viewNeedsReview": "चालान देखें"
   },
   "buyers": {
     "title": "खरीदार",
@@ -559,7 +561,8 @@
       "SETTLED": "निपटान पूर्ण",
       "WRITTEN_OFF": "बट्टे खाते में",
       "CLAIM_FILED": "दावा दायर",
-      "CANCELLED": "रद्द"
+      "CANCELLED": "रद्द",
+      "NEEDS_REVIEW": "समीक्षा आवश्यक"
     },
     "paymentState": {
       "RECEIVED": "प्राप्त",

@@ -14,6 +14,7 @@ class InvoiceStatus(str, Enum):
     WRITTEN_OFF = "WRITTEN_OFF"
     SETTLED = "SETTLED"
     CANCELLED = "CANCELLED"
+    NEEDS_REVIEW = "NEEDS_REVIEW"
 
 
 def derive_status(

@@ -125,7 +125,9 @@
     "avgDelay": "Avg delay (days)",
     "samples": "{{count}} samples",
     "sensitive": "Sensitive",
-    "noBuyersYet": "No buyer dues to show."
+    "noBuyersYet": "No buyer dues to show.",
+    "needsReviewNotice": "{{count}} invoice(s) need ledger review.",
+    "viewNeedsReview": "Review invoices"
   },
   "buyers": {
     "title": "Buyers",
@@ -559,7 +561,8 @@
       "SETTLED": "Settled",
       "WRITTEN_OFF": "Written off",
       "CLAIM_FILED": "Claim filed",
-      "CANCELLED": "Cancelled"
+      "CANCELLED": "Cancelled",
+      "NEEDS_REVIEW": "Needs review"
     },
     "paymentState": {
       "RECEIVED": "Received",

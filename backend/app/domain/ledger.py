@@ -121,7 +121,7 @@ def compute_ledger(
     as_of: date,
     rate_table: RateTable,
     events: Sequence[LedgerEvent],
-    partial_method: PartialPeriodMethod = PartialPeriodMethod.PRO_RATA_365,
+    partial_method: PartialPeriodMethod = PartialPeriodMethod.PRO_RATA_ACTUAL_PERIOD,
     payment_order: PaymentOrder = PaymentOrder.INTEREST_FIRST,
 ) -> LedgerResult:
     """Compute chronological invoice ledger with monthly-rest compound interest.
@@ -274,11 +274,25 @@ def compute_ledger(
         else:
             raise ValueError(f"Unsupported event kind: {ev.kind}")
 
-    # Filter out events after as_of, clamp events before interest_start
+    # Filter out events after as_of; if as_of < interest_start apply events without interest
     if as_of < interest_start:
-        # Still reject invalid events? Ignore events after as_of; clamp only applies when as_of >= interest_start.
+        early_events = [
+            LedgerEvent(
+                event_date=ev.event_date,
+                amount=ev.amount,
+                kind=ev.kind,
+                seq=ev.seq,
+            )
+            for ev in events
+            if ev.event_date <= as_of
+        ]
+        early_events.sort(
+            key=lambda e: (e.event_date, _EVENT_SORT_PRIORITY[e.kind], e.seq)
+        )
+        for ev in early_events:
+            _apply_event(ev)
         return LedgerResult(
-            lines=(),
+            lines=tuple(lines),
             principal_remaining=p,
             non_interest_remaining=n,
             interest_capitalized_unpaid=ic,
