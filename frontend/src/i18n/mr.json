@@ -20,7 +20,10 @@
     "updateAvailable": "नवीन आवृत्ती उपलब्ध आहे",
     "updateAction": "अपडेट करा",
     "installApp": "ॲप इन्स्टॉल करा",
-    "more": "अधिक"
+    "more": "अधिक",
+    "serverWaking": "सर्व्हर सुरू होत आहे. यास एक मिनिटापर्यंत वेळ लागू शकतो...",
+    "tryAgain": "पुन्हा प्रयत्न करा",
+    "saving": "जतन करत आहे..."
   },
   "nav": {
     "dashboard": "डॅशबोर्ड",
@@ -52,7 +55,12 @@
     "loginLink": "साइन इन करा",
     "invalidEmail": "वैध ईमेल पत्ता प्रविष्ट करा",
     "passwordMin": "पासवर्ड किमान १० अक्षरांचा असावा",
-    "fullNameRequired": "पूर्ण नाव आवश्यक आहे"
+    "fullNameRequired": "पूर्ण नाव आवश्यक आहे",
+    "inviteCode": "निमंत्रण कोड",
+    "inviteCodeRequired": "निमंत्रण कोड आवश्यक आहे",
+    "inviteOnlyError": "नोंदणी फक्त निमंत्रणाद्वारे आहे",
+    "showPassword": "दाखवा",
+    "hidePassword": "लपवा"
   },
   "onboarding": {
     "title": "तुमचा व्यवसाय सेट करा",
@@ -204,7 +212,15 @@
     "accountLast4": "शेवटचे ४ अंक",
     "accountLast4Hint": "पूर्ण खाते क्रमांक कधीही नोंदवू नका",
     "accountLast4Error": "नेमके ४ अंक प्रविष्ट करा",
-    "archiveAccountConfirm": "हे बँक खाते संग्रहित करायचे का?"
+    "archiveAccountConfirm": "हे बँक खाते संग्रहित करायचे का?",
+    "changePasswordTitle": "पासवर्ड बदला",
+    "currentPassword": "सध्याचा पासवर्ड",
+    "newPassword": "नवीन पासवर्ड",
+    "confirmNewPassword": "नवीन पासवर्डची पुष्टी करा",
+    "updatePassword": "पासवर्ड अपडेट करा",
+    "passwordMismatch": "नवीन पासवर्ड आणि पुष्टी जुळत नाही",
+    "passwordSameAsCurrent": "नवीन पासवर्ड सध्याच्या पासवर्डपेक्षा वेगळा असणे आवश्यक आहे",
+    "passwordChanged": "पासवर्ड यशस्वीरित्या अपडेट झाला."
   },
   "common": {
     "copy": "कॉपी करा",

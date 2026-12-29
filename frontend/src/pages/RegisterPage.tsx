@@ -1,11 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { z } from "zod";
 
-import { ApiError } from "../api/client";
+import { ApiError, apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 
 export function RegisterPage() {
@@ -13,11 +13,32 @@ export function RegisterPage() {
   const { register: registerUser, login } = useAuth();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [inviteRequired, setInviteRequired] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiRequest<{ mode: string; invite_required: boolean }>(
+      "/auth/registration-info",
+      { skipAuth: true }
+    )
+      .then((info) => {
+        if (!cancelled) {
+          setInviteRequired(Boolean(info.invite_required));
+        }
+      })
+      .catch(() => {
+        // Default to false if info endpoint is unreachable; server enforces anyway.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const schema = z.object({
     full_name: z.string().trim().min(1, t("auth.fullNameRequired")),
     email: z.string().trim().email(t("auth.invalidEmail")),
     password: z.string().min(10, t("auth.passwordMin")),
+    invite_code: z.string().optional(),
   });
   type FormValues = z.infer<typeof schema>;
 
@@ -32,13 +53,28 @@ export function RegisterPage() {
 
   const onSubmit = async (values: FormValues) => {
     setServerError(null);
+    if (inviteRequired && !(values.invite_code ?? "").trim()) {
+      setServerError(t("auth.inviteCodeRequired"));
+      return;
+    }
     try {
-      await registerUser(values);
+      await registerUser({
+        full_name: values.full_name,
+        email: values.email,
+        password: values.password,
+        ...(inviteRequired
+          ? { invite_code: (values.invite_code ?? "").trim() }
+          : {}),
+      });
       await login({ email: values.email, password: values.password });
       navigate("/onboarding", { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
-        setServerError(err.message);
+        if (err.status === 403) {
+          setServerError(t("auth.inviteOnlyError"));
+        } else {
+          setServerError(err.message);
+        }
       } else {
         setServerError(t("app.somethingWentWrong"));
       }
@@ -126,6 +162,21 @@ export function RegisterPage() {
               </p>
             )}
           </div>
+
+          {inviteRequired && (
+            <div className="space-y-1">
+              <label htmlFor="reg-invite" className="block text-sm font-medium text-slate-700">
+                {t("auth.inviteCode")}
+              </label>
+              <input
+                id="reg-invite"
+                type="text"
+                autoComplete="off"
+                {...register("invite_code")}
+                className="min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+          )}
 
           <button
             type="submit"

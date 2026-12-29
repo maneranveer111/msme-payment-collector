@@ -174,7 +174,8 @@ Free-tier web services sleep or restart at any time, so background work uses a P
 - **Monitor 2**: calls `POST /internal/tick` with the `X-Tick-Secret: <TICK_SECRET>` header once a day at 09:00 IST.
 - **Do NOT call `POST /internal/tick` every few minutes** because that keeps Neon awake and uses up the free compute hours.
 - When `APP_ENV=production` (`SCHEDULER_ENABLED` defaults to true only in production), the in-process scheduler keeps an in-memory `next_run` time and touches the database only once per IST day at or after `DAILY_RUN_HOUR_IST` (default `9`, with catch-up if missed), when a job is enqueued by an API call in that process (after a 2-second delay), or at a failed job's known retry `run_after` time.
-- **Rate limits (# VERIFY):** Login and public-link rate limits are best-effort (in-memory, per process, reset on restart; behind Render's proxy, client IP comes from `--proxy-headers`).
+- **Rate limits (# VERIFY):** IP-based rate limits are best-effort behind the reverse proxy (`client_ip` reads `request.client.host` populated by uvicorn `--proxy-headers`, never raw `X-Forwarded-For`); the per-email login limit (10 failures / 15 min) and global login failure cap (300/min) are the real brute-force protection. All limiters are bounded in memory (`<= 10,000` keys) and reset when the free-tier process restarts.
+- **Password reset & invite registration:** There is no self-service "Forgot password" email flow in the pilot; an operator can reset a user's password via `python scripts/reset_password.py --email <email>` (revokes all active sessions). In production, `REGISTRATION_MODE` defaults to `"invite"` (`REGISTRATION_INVITE_CODE` >= 12 chars required). `REFRESH_REUSE_GRACE_SECONDS` (default `15`) allows two browser tabs refreshing within 15s without false reuse revocation.
 
 ### Production checklist
 Set these environment variables on Render (names only; never commit values):
@@ -186,6 +187,7 @@ Set these environment variables on Render (names only; never commit values):
 - `APP_BASE_URL` (public frontend URL, no `localhost`)
 - `STORAGE_BACKEND=s3` with `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`
 - `EMAIL_PROVIDER=resend` with `RESEND_API_KEY` and `EMAIL_FROM`
+- `REGISTRATION_MODE=invite` and `REGISTRATION_INVITE_CODE` (at least 12 characters)
 - `PYTHON_VERSION`
 
 ### Updating RBI bank rates

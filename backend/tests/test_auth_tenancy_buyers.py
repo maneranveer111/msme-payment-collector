@@ -147,7 +147,7 @@ def test_login_rate_limit_after_5_failures(client: TestClient) -> None:
     login_rate_limiter.clear()
 
 
-def test_refresh_rotation_and_reuse_detection(client: TestClient) -> None:
+def test_refresh_rotation_and_reuse_detection(client: TestClient, monkeypatch) -> None:
     email, tokens1 = _register_and_login(client)
     login2 = client.post(
         "/auth/login", json={"email": email, "password": "StrongPass123!"}
@@ -162,6 +162,14 @@ def test_refresh_rotation_and_reuse_detection(client: TestClient) -> None:
     tokens_new = refreshed.json()
     assert tokens_new["refresh_token"] != tokens1["refresh_token"]
     _assert_no_secrets_in_text(refreshed.text)
+
+    # Past the 15s grace window, reuse triggers full revocation
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(
+        "app.api.routes.auth.get_settings",
+        lambda: get_settings().model_copy(update={"REFRESH_REUSE_GRACE_SECONDS": 0}),
+    )
 
     reused = client.post(
         "/auth/refresh", json={"refresh_token": tokens1["refresh_token"]}

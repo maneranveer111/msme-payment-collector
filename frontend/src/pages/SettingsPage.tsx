@@ -1,7 +1,14 @@
+import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ApiError, apiRequest } from "../api/client";
+import {
+  ApiError,
+  apiRequest,
+  setAccessToken,
+  setStoredRefreshToken,
+} from "../api/client";
+import type { TokenResponse } from "../api/types";
 import {
   useAddMember,
   useBusiness,
@@ -47,6 +54,14 @@ export function SettingsPage() {
   const [digestMsg, setDigestMsg] = useState<string | null>(null);
   const [digestErr, setDigestErr] = useState<string | null>(null);
   const [memberErr, setMemberErr] = useState<string | null>(null);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwMsg, setPwMsg] = useState<string | null>(null);
+  const [pwErr, setPwErr] = useState<string | null>(null);
 
   useEffect(() => {
     const b = bizQuery.data;
@@ -473,6 +488,148 @@ export function SettingsPage() {
               <option value="mr">मराठी</option>
             </select>
           </div>
+          <div className="border-t border-slate-200 pt-4 space-y-3 max-w-sm">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">
+                {t("settings.changePasswordTitle")}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowPasswords((prev) => !prev)}
+                className="min-h-11 px-2 inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-slate-900"
+              >
+                {showPasswords ? (
+                  <EyeOff className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="w-4 h-4" aria-hidden="true" />
+                )}
+                {showPasswords ? t("auth.hidePassword") : t("auth.showPassword")}
+              </button>
+            </div>
+            {pwMsg && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-lg border border-emerald-300 bg-emerald-50 p-2.5 text-sm text-emerald-900"
+              >
+                {pwMsg}
+              </div>
+            )}
+            {pwErr && (
+              <div
+                role="alert"
+                aria-live="assertive"
+                className="rounded-lg border border-red-300 bg-red-50 p-2.5 text-sm text-red-800"
+              >
+                {pwErr}
+              </div>
+            )}
+            <form
+              className="space-y-3"
+              noValidate
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setPwMsg(null);
+                setPwErr(null);
+                if (newPassword.length < 10) {
+                  setPwErr(t("auth.passwordMin"));
+                  return;
+                }
+                if (newPassword !== confirmPassword) {
+                  setPwErr(t("settings.passwordMismatch"));
+                  return;
+                }
+                if (newPassword === currentPassword) {
+                  setPwErr(t("settings.passwordSameAsCurrent"));
+                  return;
+                }
+                setPwSaving(true);
+                try {
+                  const tokens = await apiRequest<TokenResponse>(
+                    "/auth/change-password",
+                    {
+                      method: "POST",
+                      body: {
+                        current_password: currentPassword,
+                        new_password: newPassword,
+                      },
+                    }
+                  );
+                  setAccessToken(tokens.access_token);
+                  setStoredRefreshToken(tokens.refresh_token);
+                  setCurrentPassword("");
+                  setNewPassword("");
+                  setConfirmPassword("");
+                  setPwMsg(t("settings.passwordChanged"));
+                } catch (err) {
+                  setPwErr(
+                    err instanceof ApiError
+                      ? err.message
+                      : t("app.somethingWentWrong")
+                  );
+                } finally {
+                  setPwSaving(false);
+                }
+              }}
+            >
+              <div className="space-y-1">
+                <label
+                  htmlFor="pw-current"
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  {t("settings.currentPassword")}
+                </label>
+                <input
+                  id="pw-current"
+                  type={showPasswords ? "text" : "password"}
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="pw-new"
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  {t("settings.newPassword")}
+                </label>
+                <input
+                  id="pw-new"
+                  type={showPasswords ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="pw-confirm"
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  {t("settings.confirmNewPassword")}
+                </label>
+                <input
+                  id="pw-confirm"
+                  type={showPasswords ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={pwSaving}
+                className="min-h-11 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+              >
+                {pwSaving ? t("app.saving") : t("settings.updatePassword")}
+              </button>
+            </form>
+          </div>
+
           <button
             type="button"
             onClick={() => void logout()}

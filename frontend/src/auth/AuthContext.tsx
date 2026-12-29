@@ -4,17 +4,20 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 
 import {
+  ApiError,
   apiRequest,
   clearAuthTokens,
   getStoredActiveBusinessId,
   getStoredRefreshToken,
   refreshSession,
   setAccessToken,
+  setOnServerUnavailable,
   setOnSessionExpired,
   setStoredActiveBusinessId,
   setStoredRefreshToken,
@@ -35,6 +38,8 @@ interface AuthContextValue {
   activeMembership: MembershipSummary | null;
   activeRole: Role | null;
   isRestoring: boolean;
+  serverWaking: boolean;
+  retryConnection: () => Promise<void>;
   sessionExpiredMessage: boolean;
   clearSessionExpiredMessage: () => void;
   setActiveBusinessId: (id: string) => void;
@@ -43,6 +48,8 @@ interface AuthContextValue {
   logout: () => Promise<void>;
   refreshMe: () => Promise<MeResponse>;
 }
+
+const RETRY_DELAYS_MS = [5_000, 10_000, 20_000, 30_000];
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -70,18 +77,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isRestoring, setIsRestoring] = useState<boolean>(
     () => Boolean(getStoredRefreshToken())
   );
+  const [serverWaking, setServerWaking] = useState(false);
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const userRef = useRef<MeResponse | null>(null);
+  userRef.current = user;
 
   const handleSessionExpired = useCallback(() => {
     clearAuthTokens();
     setUser(null);
     setActiveBusinessIdState(null);
+    setServerWaking(false);
     setSessionExpiredMessage(true);
   }, []);
 
   useEffect(() => {
     setOnSessionExpired(handleSessionExpired);
-    return () => setOnSessionExpired(null);
+    setOnServerUnavailable(setServerWaking);
+    return () => {
+      setOnSessionExpired(null);
+      setOnServerUnavailable(null);
+    };
   }, [handleSessionExpired]);
 
   const refreshMe = useCallback(async (): Promise<MeResponse> => {
@@ -100,13 +116,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsRestoring(false);
         return;
       }
-      const ok = await refreshSession();
-      if (!ok) {
-        if (!cancelled) {
-          clearAuthTokens();
-          setUser(null);
-          setIsRestoring(false);
-        }
+      const outcome = await refreshSession();
+      if (cancelled) return;
+      if (outcome === "invalid") {
+        clearAuthTokens();
+        setUser(null);
+        setActiveBusinessIdState(null);
+        setServerWaking(false);
+        setIsRestoring(false);
+        return;
+      }
+      if (outcome === "unavailable") {
+        setServerWaking(true);
+        setIsRestoring(false);
         return;
       }
       try {
@@ -116,11 +138,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setActiveBusinessIdState(
             pickActiveBusiness(me.memberships, getStoredActiveBusinessId())
           );
+          setServerWaking(false);
         }
-      } catch {
+      } catch (err) {
         if (!cancelled) {
-          clearAuthTokens();
-          setUser(null);
+          if (
+            err instanceof ApiError &&
+            (err.status === 0 || err.status >= 500)
+          ) {
+            setServerWaking(true);
+          } else {
+            clearAuthTokens();
+            setUser(null);
+          }
         }
       } finally {
         if (!cancelled) {
@@ -133,6 +163,77 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, []);
+
+  const retryConnection = useCallback(async () => {
+    const outcome = await refreshSession();
+    if (outcome === "ok") {
+      if (!userRef.current) {
+        try {
+          await refreshMe();
+        } catch (err) {
+          if (
+            err instanceof ApiError &&
+            (err.status === 0 || err.status >= 500)
+          ) {
+            setServerWaking(true);
+            return;
+          }
+          clearAuthTokens();
+          setUser(null);
+          setActiveBusinessIdState(null);
+          setServerWaking(false);
+          return;
+        }
+      }
+      setServerWaking(false);
+      setRetryCount(0);
+    } else if (outcome === "invalid") {
+      handleSessionExpired();
+    } else {
+      setServerWaking(true);
+    }
+  }, [handleSessionExpired, refreshMe]);
+
+  useEffect(() => {
+    if (!serverWaking) {
+      setRetryCount(0);
+      return;
+    }
+    if (retryCount >= RETRY_DELAYS_MS.length) {
+      return;
+    }
+    const delay = RETRY_DELAYS_MS[retryCount]!;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let onVisChange: (() => void) | null = null;
+
+    const triggerRetry = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        onVisChange = () => {
+          if (document.visibilityState === "visible") {
+            if (onVisChange) {
+              document.removeEventListener("visibilitychange", onVisChange);
+              onVisChange = null;
+            }
+            setRetryCount((c) => c + 1);
+            void retryConnection();
+          }
+        };
+        document.addEventListener("visibilitychange", onVisChange);
+        return;
+      }
+      setRetryCount((c) => c + 1);
+      void retryConnection();
+    };
+
+    timerId = setTimeout(triggerRetry, delay);
+
+    return () => {
+      if (timerId !== null) clearTimeout(timerId);
+      if (onVisChange) {
+        document.removeEventListener("visibilitychange", onVisChange);
+      }
+    };
+  }, [serverWaking, retryCount, retryConnection]);
 
   const login = useCallback(
     async (payload: UserLoginRequest): Promise<MeResponse> => {
@@ -197,6 +298,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       activeMembership,
       activeRole,
       isRestoring,
+      serverWaking,
+      retryConnection,
       sessionExpiredMessage,
       clearSessionExpiredMessage: () => setSessionExpiredMessage(false),
       setActiveBusinessId,
@@ -212,6 +315,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       activeMembership,
       activeRole,
       isRestoring,
+      serverWaking,
+      retryConnection,
       sessionExpiredMessage,
       setActiveBusinessId,
       login,

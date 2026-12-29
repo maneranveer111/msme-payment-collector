@@ -6,10 +6,13 @@ import {
   API_BASE_URL,
   ApiError,
   apiRequest,
+  DEFAULT_TIMEOUT_MS,
   getAccessToken,
   getStoredRefreshToken,
   parseFastApiError,
+  refreshSession,
   setAccessToken,
+  setOnServerUnavailable,
   setOnSessionExpired,
   setStoredRefreshToken,
 } from "../api/client";
@@ -18,8 +21,12 @@ const server = setupServer();
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
+  vi.useRealTimers();
   server.resetHandlers();
   setOnSessionExpired(null);
+  setOnServerUnavailable(null);
+  setAccessToken(null);
+  setStoredRefreshToken(null);
 });
 afterAll(() => server.close());
 
@@ -115,5 +122,64 @@ describe("apiRequest client", () => {
       detail: { message: "Claim readiness failed" },
     });
     expect(objErr.message).toBe("Claim readiness failed");
+  });
+
+  it("keeps tokens and notifies server unavailable on 503 during refresh", async () => {
+    setAccessToken("expired-jwt");
+    setStoredRefreshToken("rt-keep");
+    const onExpired = vi.fn();
+    const onUnavailable = vi.fn();
+    setOnSessionExpired(onExpired);
+    setOnServerUnavailable(onUnavailable);
+
+    server.use(
+      http.post(`${API_BASE_URL}/auth/refresh`, () =>
+        HttpResponse.json({ detail: "Service Unavailable" }, { status: 503 })
+      ),
+      http.get(`${API_BASE_URL}/me`, () =>
+        HttpResponse.json({ detail: "Unauthorized" }, { status: 401 })
+      )
+    );
+
+    await expect(apiRequest("/me")).rejects.toMatchObject({ status: 503 });
+    expect(onExpired).not.toHaveBeenCalled();
+    expect(onUnavailable).toHaveBeenCalledWith(true);
+    expect(getStoredRefreshToken()).toBe("rt-keep");
+  });
+
+  it("keeps tokens and returns unavailable on network error during refresh", async () => {
+    setStoredRefreshToken("rt-net");
+    const onUnavailable = vi.fn();
+    setOnServerUnavailable(onUnavailable);
+
+    server.use(
+      http.post(`${API_BASE_URL}/auth/refresh`, () => HttpResponse.error())
+    );
+
+    const outcome = await refreshSession();
+    expect(outcome).toBe("unavailable");
+    expect(onUnavailable).toHaveBeenCalledWith(true);
+    expect(getStoredRefreshToken()).toBe("rt-net");
+  });
+
+  it("aborts request on timeout and reports network error without clearing tokens", async () => {
+    vi.useFakeTimers();
+    setAccessToken("valid-jwt");
+    setStoredRefreshToken("rt-stay");
+
+    server.use(
+      http.get(`${API_BASE_URL}/me`, async () => {
+        await new Promise(() => {});
+        return HttpResponse.json({});
+      })
+    );
+
+    const reqPromise = apiRequest("/me").catch((err: unknown) => err);
+    await vi.advanceTimersByTimeAsync(DEFAULT_TIMEOUT_MS + 50);
+    const caught = await reqPromise;
+
+    expect(caught).toBeInstanceOf(ApiError);
+    expect((caught as ApiError).status).toBe(0);
+    expect(getStoredRefreshToken()).toBe("rt-stay");
   });
 });

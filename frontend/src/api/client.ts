@@ -5,10 +5,16 @@ export const API_BASE_URL =
 const REFRESH_TOKEN_KEY = "msme_refresh_token";
 const ACTIVE_BUSINESS_KEY = "msme_active_business_id";
 
+export const DEFAULT_TIMEOUT_MS = 100_000;
+export const UPLOAD_TIMEOUT_MS = 180_000;
+
+export type RefreshOutcome = "ok" | "invalid" | "unavailable";
+
 // Access token lives ONLY in memory, never in localStorage or sessionStorage.
 let inMemoryAccessToken: string | null = null;
-let inflightRefresh: Promise<boolean> | null = null;
+let inflightRefresh: Promise<RefreshOutcome> | null = null;
 let onSessionExpiredCallback: (() => void) | null = null;
+let onServerUnavailableCallback: ((unavailable: boolean) => void) | null = null;
 
 export interface ApiErrorShape {
   status: number;
@@ -66,6 +72,10 @@ export function setOnSessionExpired(cb: (() => void) | null): void {
   onSessionExpiredCallback = cb;
 }
 
+export function setOnServerUnavailable(cb: ((unavailable: boolean) => void) | null): void {
+  onServerUnavailableCallback = cb;
+}
+
 export function clearAuthTokens(): void {
   inMemoryAccessToken = null;
   localStorage.removeItem(REFRESH_TOKEN_KEY);
@@ -117,25 +127,68 @@ export function parseFastApiError(status: number, body: unknown): ApiError {
   return new ApiError(status, `Request failed (${status})`);
 }
 
-async function performSingleFlightRefresh(): Promise<boolean> {
+async function fetchWithTimeout(
+  input: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  let canPassSignal = true;
+  try {
+    new Request("http://127.0.0.1", { signal: controller.signal });
+  } catch {
+    canPassSignal = false;
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new DOMException("Request timed out", "AbortError"));
+    }, timeoutMs);
+  });
+
+  try {
+    const fetchPromise = fetch(
+      input,
+      canPassSignal ? { ...init, signal: controller.signal } : init
+    );
+    return await Promise.race([fetchPromise, timeoutPromise]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+async function performSingleFlightRefresh(): Promise<RefreshOutcome> {
   if (inflightRefresh) {
     return inflightRefresh;
   }
   const refreshToken = getStoredRefreshToken();
   if (!refreshToken) {
-    return false;
+    return "invalid";
   }
 
-  inflightRefresh = (async () => {
+  inflightRefresh = (async (): Promise<RefreshOutcome> => {
     try {
-      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refreshToken }),
-      });
-      if (!res.ok) {
+      const res = await fetchWithTimeout(
+        `${API_BASE_URL}/auth/refresh`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        },
+        DEFAULT_TIMEOUT_MS
+      );
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
         clearAuthTokens();
-        return false;
+        onServerUnavailableCallback?.(false);
+        return "invalid";
+      }
+      if (!res.ok) {
+        onServerUnavailableCallback?.(true);
+        return "unavailable";
       }
       const data = (await res.json()) as {
         access_token: string;
@@ -143,10 +196,11 @@ async function performSingleFlightRefresh(): Promise<boolean> {
       };
       setAccessToken(data.access_token);
       setStoredRefreshToken(data.refresh_token);
-      return true;
+      onServerUnavailableCallback?.(false);
+      return "ok";
     } catch {
-      clearAuthTokens();
-      return false;
+      onServerUnavailableCallback?.(true);
+      return "unavailable";
     } finally {
       inflightRefresh = null;
     }
@@ -155,7 +209,7 @@ async function performSingleFlightRefresh(): Promise<boolean> {
   return inflightRefresh;
 }
 
-export async function refreshSession(): Promise<boolean> {
+export async function refreshSession(): Promise<RefreshOutcome> {
   return performSingleFlightRefresh();
 }
 
@@ -185,11 +239,16 @@ async function executeFetch(
     fetchBody = JSON.stringify(options.body);
   }
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method: options.method ?? "GET",
-    headers,
-    body: fetchBody,
-  });
+  const timeoutMs = options.formData ? UPLOAD_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}${path}`,
+    {
+      method: options.method ?? "GET",
+      headers,
+      body: fetchBody,
+    },
+    timeoutMs
+  );
 
   if (
     res.status === 401 &&
@@ -198,12 +257,19 @@ async function executeFetch(
     path !== "/auth/refresh" &&
     path !== "/auth/login"
   ) {
-    const refreshed = await performSingleFlightRefresh();
-    if (refreshed) {
+    const outcome = await performSingleFlightRefresh();
+    if (outcome === "ok") {
       return executeFetch(path, options, true);
     }
-    clearAuthTokens();
-    onSessionExpiredCallback?.();
+    if (outcome === "invalid") {
+      clearAuthTokens();
+      onSessionExpiredCallback?.();
+    } else {
+      throw new ApiError(
+        503,
+        "The server is waking up. This can take up to a minute..."
+      );
+    }
   }
 
   return res;
@@ -216,7 +282,10 @@ export async function apiRequest<T>(
   let res: Response;
   try {
     res = await executeFetch(path, options, false);
-  } catch {
+  } catch (err) {
+    if (err instanceof ApiError) {
+      throw err;
+    }
     throw new ApiError(0, "Network error. Please check your connection.");
   }
 

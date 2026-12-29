@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit
 from app.core.email import verify_unsubscribe_token
-from app.core.security import public_rate_limiter
+from app.core.security import client_ip, public_rate_limiter
 from app.db.session import get_db
 from app.models.business import Business
 from app.models.buyer import Buyer
@@ -15,17 +15,8 @@ from app.models.reminder import Reminder
 router = APIRouter(tags=["unsubscribe"])
 
 
-def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    if request.client and request.client.host:
-        return request.client.host
-    return "unknown"
-
-
 def _enforce_rate_limit(request: Request) -> None:
-    if not public_rate_limiter.allow(_client_ip(request)):
+    if not public_rate_limiter.allow(client_ip(request)):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many requests. Please try again later.",

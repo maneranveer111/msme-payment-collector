@@ -20,7 +20,10 @@
     "updateAvailable": "નવું સંસ્કરણ ઉપલબ્ધ છે",
     "updateAction": "અપડેટ કરો",
     "installApp": "એપ ઇન્સ્ટોલ કરો",
-    "more": "વધુ"
+    "more": "વધુ",
+    "serverWaking": "સર્વર શરૂ થઈ રહ્યું છે. આમાં એક મિનિટ સુધીનો સમય લાગી શકે છે...",
+    "tryAgain": "ફરી પ્રયાસ કરો",
+    "saving": "સાચવી રહ્યું છે..."
   },
   "nav": {
     "dashboard": "ડેશબોર્ડ",
@@ -52,7 +55,12 @@
     "loginLink": "સાઇન ઇન કરો",
     "invalidEmail": "માન્ય ઇમેઇલ સરનામું દાખલ કરો",
     "passwordMin": "પાસવર્ડ ઓછામાં ઓછો 10 અક્ષરોનો હોવો જોઈએ",
-    "fullNameRequired": "પૂરું નામ જરૂરી છે"
+    "fullNameRequired": "પૂરું નામ જરૂરી છે",
+    "inviteCode": "આમંત્રણ કોડ",
+    "inviteCodeRequired": "આમંત્રણ કોડ જરૂરી છે",
+    "inviteOnlyError": "નોંધણી માત્ર આમંત્રણ દ્વારા છે",
+    "showPassword": "બતાવો",
+    "hidePassword": "છુપાવો"
   },
   "onboarding": {
     "title": "તમારો વ્યવસાય સેટ કરો",
@@ -204,7 +212,15 @@
     "accountLast4": "છેલ્લા 4 અંક",
     "accountLast4Hint": "ક્યારેય સંપૂર્ણ ખાતા નંબર દાખલ કરશો નહીં",
     "accountLast4Error": "ચોક્કસ 4 અંક દાખલ કરો",
-    "archiveAccountConfirm": "આ બેંક ખાતું આર્કાઇવ કરીએ?"
+    "archiveAccountConfirm": "આ બેંક ખાતું આર્કાઇવ કરીએ?",
+    "changePasswordTitle": "પાસવર્ડ બદલો",
+    "currentPassword": "વર્તમાન પાસવર્ડ",
+    "newPassword": "નવો પાસવર્ડ",
+    "confirmNewPassword": "નવા પાસવર્ડની પુષ્ટિ કરો",
+    "updatePassword": "પાસવર્ડ અપડેટ કરો",
+    "passwordMismatch": "નવો પાસવર્ડ અને પુષ્ટિ મેળ ખાતા નથી",
+    "passwordSameAsCurrent": "નવો પાસવર્ડ વર્તમાન પાસવર્ડથી અલગ હોવો જોઈએ",
+    "passwordChanged": "પાસવર્ડ સફળતાપૂર્વક અપડેટ થયો."
   },
   "common": {
     "copy": "કોપી કરો",

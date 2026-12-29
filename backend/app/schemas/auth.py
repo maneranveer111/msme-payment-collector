@@ -8,6 +8,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=10, max_length=128)
     full_name: str = Field(default="", max_length=255)
+    invite_code: str | None = Field(default=None, max_length=256)
 
     @field_validator("email")
     @classmethod
@@ -61,6 +62,15 @@ class MeResponse(BaseModel):
     digest_enabled: bool = True
     created_at: datetime
     memberships: list[MembershipSummary]
+
+
+class RegistrationInfoResponse(BaseModel):
+    invite_required: bool
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=10, max_length=128)
 
 
 class PreferencesUpdateRequest(BaseModel):

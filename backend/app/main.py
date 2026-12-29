@@ -1,8 +1,9 @@
 import asyncio
+import hmac
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -161,8 +162,21 @@ def create_app(*, app_env: str | None = None) -> FastAPI:
         return {"status": "ok"}
 
     @application.get("/health/db")
-    def health_db() -> dict[str, str]:
+    def health_db(
+        x_tick_secret: str | None = Header(default=None, alias="X-Tick-Secret"),
+    ) -> dict[str, str]:
         """Readiness check that verifies database connectivity."""
+        settings = get_settings()
+        if settings.APP_ENV.lower() == "production":
+            if (
+                not settings.TICK_SECRET
+                or not x_tick_secret
+                or not hmac.compare_digest(x_tick_secret, settings.TICK_SECRET)
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Not found",
+                )
         try:
             session_factory = get_session_factory()
             with session_factory() as db:

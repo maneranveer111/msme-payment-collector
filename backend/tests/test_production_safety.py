@@ -16,6 +16,8 @@ def _valid_prod_settings(**overrides) -> Settings:
         "STORAGE_BACKEND": "s3",
         "APP_BASE_URL": "https://app.example.com",
         "EMAIL_PROVIDER": "console",
+        "REGISTRATION_MODE": "invite",
+        "REGISTRATION_INVITE_CODE": "prod-invite-code-123456",
     }
     data.update(overrides)
     return Settings(**data)

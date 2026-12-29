@@ -46,6 +46,8 @@ export function AppShell() {
     activeRole,
     setActiveBusinessId,
     logout,
+    serverWaking,
+    retryConnection,
   } = useAuth();
   const [bellOpen, setBellOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -265,6 +267,23 @@ export function AppShell() {
             </button>
           </div>
         </div>
+
+        {serverWaking && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="bg-amber-600 px-4 py-2 text-xs text-white flex items-center justify-center gap-3"
+          >
+            <span>{t("app.serverWaking")}</span>
+            <button
+              type="button"
+              onClick={() => void retryConnection()}
+              className="rounded bg-white px-2.5 py-1 text-xs font-semibold text-amber-800"
+            >
+              {t("app.tryAgain")}
+            </button>
+          </div>
+        )}
 
         {!isOnline && (
           <div

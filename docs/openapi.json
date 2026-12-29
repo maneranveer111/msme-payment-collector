@@ -5,6 +5,28 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/auth/registration-info": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Registration Info",
+        "description": "Public, DB-free registration policy check.",
+        "operationId": "registration_info_auth_registration_info_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationInfoResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/register": {
       "post": {
         "tags": [
@@ -160,6 +182,52 @@
             }
           }
         }
+      }
+    },
+    "/auth/change-password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Change Password",
+        "operationId": "change_password_auth_change_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/me": {
@@ -6580,17 +6648,45 @@
         "summary": "Health Db",
         "description": "Readiness check that verifies database connectivity.",
         "operationId": "health_db_health_db_get",
+        "parameters": [
+          {
+            "name": "X-Tick-Secret",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tick-Secret"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "object",
                   "additionalProperties": {
                     "type": "string"
                   },
-                  "type": "object",
                   "title": "Response Health Db Health Db Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -8199,6 +8295,28 @@
         },
         "type": "object",
         "title": "BuyerUpdate"
+      },
+      "ChangePasswordRequest": {
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Current Password"
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 10,
+            "title": "New Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "ChangePasswordRequest"
       },
       "ClaimCloseRequest": {
         "properties": {
@@ -12381,6 +12499,18 @@
             "maxLength": 255,
             "title": "Full Name",
             "default": ""
+          },
+          "invite_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Code"
           }
         },
         "type": "object",
@@ -12389,6 +12519,19 @@
           "password"
         ],
         "title": "RegisterRequest"
+      },
+      "RegistrationInfoResponse": {
+        "properties": {
+          "invite_required": {
+            "type": "boolean",
+            "title": "Invite Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "invite_required"
+        ],
+        "title": "RegistrationInfoResponse"
       },
       "ReminderCreateManualRequest": {
         "properties": {

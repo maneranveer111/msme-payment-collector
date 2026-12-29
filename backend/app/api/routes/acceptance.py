@@ -11,7 +11,7 @@ from app.api.deps import BusinessContext, get_business_context, require_role
 from app.core.audit import write_audit
 from app.core.config import get_settings
 from app.core.invoice_helpers import today_ist
-from app.core.security import hash_refresh_token, public_rate_limiter
+from app.core.security import client_ip, hash_refresh_token, public_rate_limiter
 from app.db.session import get_db
 from app.models.acceptance import AcceptanceEvent, AcceptanceToken
 from app.models.business import Business
@@ -29,15 +29,6 @@ from app.schemas.acceptance import (
 )
 
 router = APIRouter(tags=["acceptance"])
-
-
-def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    if request.client and request.client.host:
-        return request.client.host
-    return "unknown"
 
 
 def _get_confirmed_invoice_or_error(
@@ -81,7 +72,7 @@ def _resolve_active_token(db: Session, raw_token: str) -> AcceptanceToken:
 
 
 def _enforce_public_rate_limit(request: Request) -> str:
-    ip = _client_ip(request)
+    ip = client_ip(request)
     if not public_rate_limiter.allow(ip):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

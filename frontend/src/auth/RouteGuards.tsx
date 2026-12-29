@@ -3,7 +3,13 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 
 import { useAuth } from "./AuthContext";
 
-function LoadingScreen() {
+function LoadingScreen({
+  serverWaking,
+  onRetry,
+}: {
+  serverWaking?: boolean;
+  onRetry?: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <div
@@ -11,20 +17,37 @@ function LoadingScreen() {
       role="status"
       aria-live="polite"
     >
-      <div className="text-center space-y-2">
+      <div className="text-center space-y-3 max-w-sm">
         <div className="h-8 w-8 mx-auto rounded-full border-4 border-blue-600 border-t-transparent animate-spin" />
-        <p className="text-sm font-medium text-slate-700">{t("app.loading")}</p>
+        <p className="text-sm font-medium text-slate-700">
+          {serverWaking ? t("app.serverWaking") : t("app.loading")}
+        </p>
+        {serverWaking && onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="min-h-11 px-4 rounded-lg bg-blue-600 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            {t("app.tryAgain")}
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
 export function ProtectedRoute() {
-  const { user, memberships, isRestoring } = useAuth();
+  const { user, memberships, isRestoring, serverWaking, retryConnection } =
+    useAuth();
   const location = useLocation();
 
-  if (isRestoring) {
-    return <LoadingScreen />;
+  if (isRestoring || (serverWaking && !user)) {
+    return (
+      <LoadingScreen
+        serverWaking={serverWaking}
+        onRetry={() => void retryConnection()}
+      />
+    );
   }
   if (!user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
@@ -36,10 +59,16 @@ export function ProtectedRoute() {
 }
 
 export function OnboardingRoute() {
-  const { user, memberships, isRestoring } = useAuth();
+  const { user, memberships, isRestoring, serverWaking, retryConnection } =
+    useAuth();
 
-  if (isRestoring) {
-    return <LoadingScreen />;
+  if (isRestoring || (serverWaking && !user)) {
+    return (
+      <LoadingScreen
+        serverWaking={serverWaking}
+        onRetry={() => void retryConnection()}
+      />
+    );
   }
   if (!user) {
     return <Navigate to="/login" replace />;

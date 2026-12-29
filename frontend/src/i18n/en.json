@@ -20,7 +20,10 @@
     "updateAvailable": "A new version is available",
     "updateAction": "Update",
     "installApp": "Install app",
-    "more": "More"
+    "more": "More",
+    "serverWaking": "The server is waking up. This can take up to a minute...",
+    "tryAgain": "Try again",
+    "saving": "Saving..."
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -52,7 +55,12 @@
     "loginLink": "Sign in",
     "invalidEmail": "Enter a valid email address",
     "passwordMin": "Password must be at least 10 characters",
-    "fullNameRequired": "Full name is required"
+    "fullNameRequired": "Full name is required",
+    "inviteCode": "Invite code",
+    "inviteCodeRequired": "Invite code is required",
+    "inviteOnlyError": "Registration is by invitation only",
+    "showPassword": "Show",
+    "hidePassword": "Hide"
   },
   "onboarding": {
     "title": "Set up your business",
@@ -204,7 +212,15 @@
     "accountLast4": "Last 4 digits",
     "accountLast4Hint": "Never enter the full account number",
     "accountLast4Error": "Enter exactly 4 digits",
-    "archiveAccountConfirm": "Archive this bank account?"
+    "archiveAccountConfirm": "Archive this bank account?",
+    "changePasswordTitle": "Change password",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "confirmNewPassword": "Confirm new password",
+    "updatePassword": "Update password",
+    "passwordMismatch": "New password and confirmation do not match",
+    "passwordSameAsCurrent": "New password must be different from the current password",
+    "passwordChanged": "Password updated successfully."
   },
   "common": {
     "copy": "Copy",

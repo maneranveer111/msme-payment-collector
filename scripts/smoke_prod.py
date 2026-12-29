@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.error
 import urllib.request
 
 
-def _fetch(url: str, timeout: float = 20.0) -> tuple[int, dict[str, str], bytes]:
-    req = urllib.request.Request(url, method="GET")
+def _fetch(
+    url: str, timeout: float = 20.0, headers: dict[str, str] | None = None
+) -> tuple[int, dict[str, str], bytes]:
+    req = urllib.request.Request(url, method="GET", headers=headers or {})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             headers = {k.lower(): v for k, v in resp.headers.items()}
@@ -25,6 +28,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Smoke-test deployed API and Web URLs.")
     parser.add_argument("--api", required=True, help="Backend base URL, e.g. https://msme-api.onrender.com")
     parser.add_argument("--web", required=True, help="Frontend base URL, e.g. https://msme-web.onrender.com")
+    parser.add_argument(
+        "--tick-secret",
+        default=os.environ.get("SMOKE_TICK_SECRET", ""),
+        help="Optional X-Tick-Secret for GET /health/db in production (or set SMOKE_TICK_SECRET).",
+    )
     args = parser.parse_args()
 
     api = args.api.rstrip("/")
@@ -78,13 +86,21 @@ def main() -> int:
         missing.append("strict-transport-security")
     report(len(missing) == 0, "/health security headers present", ", ".join(missing))
 
-    # 3. GET /health/db (wakes DB)
-    print("WARNING: calling GET /health/db (this wakes the Neon database compute).")
-    try:
-        code, _, _ = _fetch(f"{api}/health/db", timeout=30.0)
-        report(code == 200, "GET /health/db returns 200", f"HTTP {code}")
-    except Exception as exc:
-        report(False, "GET /health/db returns 200", str(exc))
+    # 3. GET /health/db (wakes DB; requires X-Tick-Secret in production)
+    tick_secret = (args.tick_secret or "").strip()
+    if not tick_secret:
+        print("[SKIPPED] GET /health/db (provide --tick-secret or SMOKE_TICK_SECRET to check DB readiness)")
+    else:
+        print("WARNING: calling GET /health/db (this wakes the Neon database compute).")
+        try:
+            code, _, _ = _fetch(
+                f"{api}/health/db",
+                timeout=30.0,
+                headers={"X-Tick-Secret": tick_secret},
+            )
+            report(code == 200, "GET /health/db returns 200", f"HTTP {code}")
+        except Exception as exc:
+            report(False, "GET /health/db returns 200", str(exc))
 
     # 4. Disabled docs endpoints in production
     for path in ("/docs", "/redoc", "/openapi.json"):

@@ -20,7 +20,10 @@
     "updateAvailable": "नया संस्करण उपलब्ध है",
     "updateAction": "अपडेट करें",
     "installApp": "ऐप इंस्टॉल करें",
-    "more": "अधिक"
+    "more": "अधिक",
+    "serverWaking": "सर्वर चालू हो रहा है। इसमें एक मिनट तक का समय लग सकता है...",
+    "tryAgain": "पुनः प्रयास करें",
+    "saving": "सहेजा जा रहा है..."
   },
   "nav": {
     "dashboard": "डैशबोर्ड",
@@ -52,7 +55,12 @@
     "loginLink": "साइन इन करें",
     "invalidEmail": "सही ईमेल पता दर्ज करें",
     "passwordMin": "पासवर्ड कम से कम 10 अक्षरों का होना चाहिए",
-    "fullNameRequired": "पूरा नाम आवश्यक है"
+    "fullNameRequired": "पूरा नाम आवश्यक है",
+    "inviteCode": "आमंत्रण कोड",
+    "inviteCodeRequired": "आमंत्रण कोड आवश्यक है",
+    "inviteOnlyError": "पंजीकरण केवल आमंत्रण द्वारा है",
+    "showPassword": "दिखाएं",
+    "hidePassword": "छिपाएं"
   },
   "onboarding": {
     "title": "अपना व्यवसाय सेट करें",
@@ -204,7 +212,15 @@
     "accountLast4": "अंतिम 4 अंक",
     "accountLast4Hint": "कभी भी पूरा खाता नंबर दर्ज न करें",
     "accountLast4Error": "ठीक 4 अंक दर्ज करें",
-    "archiveAccountConfirm": "क्या इस बैंक खाते को संग्रहीत करें?"
+    "archiveAccountConfirm": "क्या इस बैंक खाते को संग्रहीत करें?",
+    "changePasswordTitle": "पासवर्ड बदलें",
+    "currentPassword": "वर्तमान पासवर्ड",
+    "newPassword": "नया पासवर्ड",
+    "confirmNewPassword": "नए पासवर्ड की पुष्टि करें",
+    "updatePassword": "पासवर्ड अपडेट करें",
+    "passwordMismatch": "नया पासवर्ड और पुष्टि मेल नहीं खाते",
+    "passwordSameAsCurrent": "नया पासवर्ड वर्तमान पासवर्ड से अलग होना चाहिए",
+    "passwordChanged": "पासवर्ड सफलतापूर्वक अपडेट हो गया।"
   },
   "common": {
     "copy": "कॉपी करें",

@@ -60,6 +60,7 @@ Create a private bucket on **Cloudflare R2** or **Backblaze B2** (**VERIFY wheth
 2. On `msme-api` (Render Dashboard > Environment):
    - Set `CORS_ORIGINS` to the exact frontend URL, **no trailing slash** (e.g. `https://msme-web.onrender.com`).
    - Set `APP_BASE_URL` to the exact frontend URL (e.g. `https://msme-web.onrender.com`).
+   - Set `REGISTRATION_INVITE_CODE` to a random invite secret (at least 12 characters) while `REGISTRATION_MODE=invite` (default in `render.yaml`).
 3. On `msme-web` (Render Dashboard > Environment):
    - Set `VITE_API_BASE_URL` to the exact backend URL (e.g. `https://msme-api.onrender.com`).
 4. Trigger a **Manual Deploy** on `msme-web` so Vite bakes `VITE_API_BASE_URL` into the static bundle.
@@ -82,9 +83,10 @@ From your PC (outside the sandbox/with internet access):
 ```powershell
 python scripts/smoke_prod.py --api https://<your-api>.onrender.com --web https://<your-web>.onrender.com
 ```
+To also verify `GET /health/db` in production (which requires `X-Tick-Secret` and wakes Neon), pass `--tick-secret <TICK_SECRET>` or set `SMOKE_TICK_SECRET`. Without it, `/health/db` is reported as `SKIPPED`.
 
 ### 11. First-use checklist
-1. Open `https://<your-web>.onrender.com/register` and create the owner account.
+1. Open `https://<your-web>.onrender.com/register` and create the owner account (enter `REGISTRATION_INVITE_CODE` when invite mode is active).
 2. Complete business onboarding (Udyam number, Udyam date, enterprise class, primary activity).
 3. Create a test buyer and a draft invoice, confirm it, and generate a **buyer acceptance link**; open that link in an incognito window to confirm it loads and submits.
 4. Upload a test PDF/image document on the invoice and verify download works.
@@ -101,9 +103,10 @@ python scripts/smoke_prod.py --api https://<your-api>.onrender.com --web https:/
 1. If the update includes new Alembic migrations, run `alembic upgrade head` against production **before** or immediately with the deploy (using the PowerShell session pattern from Step 3).
 2. Push your changes to `main`; Render auto-deploys `msme-api` and `msme-web`.
 
-## Rolling back
-1. In the Render dashboard, use **Rollback** to redeploy the previous working build of `msme-api` or `msme-web`.
-2. Note: database migrations are forward-only in production unless you explicitly test a `downgrade`; keep schema migrations backward-compatible where possible.
+- **Rolling back:**
+  - In the Render dashboard, use **Rollback** to redeploy the previous working build of `msme-api` or `msme-web`.
+  - Note: database migrations are forward-only in production unless you explicitly test a `downgrade`; keep schema migrations backward-compatible where possible.
+- **Forgot password (operator reset):** There is no self-service email password reset in the pilot. If a user forgets their password, run `python scripts/reset_password.py --email user@example.com` from a shell with `DATABASE_URL` set (it prompts twice with `getpass`, updates the Argon2 hash, and revokes all refresh tokens).
 
 ## Where secrets live
 - **Render Dashboard (Environment)** holds `DATABASE_URL`, `JWT_SECRET`, `TICK_SECRET`, `S3_*`, and `RESEND_API_KEY`.

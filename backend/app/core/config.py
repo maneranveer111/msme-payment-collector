@@ -1,8 +1,11 @@
+import logging
 import re
 from functools import lru_cache
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
 
 _ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 _SCHEMA_RE = re.compile(r"^[a-z][a-z0-9_]{2,62}$")
@@ -37,6 +40,9 @@ class Settings(BaseSettings):
     JWT_SECRET: str = ""
     ACCESS_TOKEN_MINUTES: int = 30
     REFRESH_TOKEN_DAYS: int = 14
+    REFRESH_REUSE_GRACE_SECONDS: int = 15
+    REGISTRATION_MODE: str = ""
+    REGISTRATION_INVITE_CODE: str = ""
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
     INTEREST_INCLUDES_GST: bool = True  # VERIFY: whether statutory interest runs on GST
     PARTIAL_PERIOD_METHOD: str = "PRO_RATA_ACTUAL_PERIOD"  # VERIFY: partial-month convention
@@ -69,6 +75,15 @@ class Settings(BaseSettings):
         if self.SCHEDULER_ENABLED is not None:
             return self.SCHEDULER_ENABLED
         return self.APP_ENV.strip().lower() == "production"
+
+    @property
+    def effective_registration_mode(self) -> str:
+        mode = self.REGISTRATION_MODE.strip().lower()
+        if mode in ("open", "invite"):
+            return mode
+        if self.APP_ENV.strip().lower() == "production":
+            return "invite"
+        return "open"
 
     @property
     def sqlalchemy_database_url(self) -> str:
@@ -139,6 +154,17 @@ def validate_production_settings(settings: Settings | None = None) -> None:
 
     if cfg.STORAGE_BACKEND.strip().lower() == "local":
         errors.append("STORAGE_BACKEND cannot be 'local' in production")
+
+    reg_mode = cfg.effective_registration_mode
+    if reg_mode == "invite":
+        if len(cfg.REGISTRATION_INVITE_CODE.strip()) < 12:
+            errors.append(
+                "REGISTRATION_INVITE_CODE must be set and at least 12 characters when REGISTRATION_MODE=invite"
+            )
+    elif reg_mode == "open":
+        logger.warning(
+            "APP_ENV=production is running with REGISTRATION_MODE=open; anyone can register."
+        )
 
     base_low = cfg.APP_BASE_URL.strip().lower()
     if not base_low or "localhost" in base_low or "127.0.0.1" in base_low:

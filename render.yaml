@@ -21,6 +21,10 @@ services:
         value: console
       - key: SCHEDULER_ENABLED
         value: "true"
+      - key: REGISTRATION_MODE
+        value: invite
+      - key: REGISTRATION_INVITE_CODE
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: TICK_SECRET
