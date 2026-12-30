@@ -12,6 +12,7 @@ import {
 import { useAuth } from "../auth/AuthContext";
 import { translateEnum } from "../lib/labels";
 import {
+  DateInput,
   DateText,
   Dialog,
   ErrorNotice,
@@ -72,7 +73,7 @@ export function InvoiceDetailPage() {
   const amendInv = useAmendInvoice(activeBusinessId, invoiceId ?? "");
   const writeOffInv = useWriteOffInvoice(activeBusinessId, invoiceId ?? "");
 
-  if (summaryQuery.isLoading) {
+  if (summaryQuery.isLoading && !summaryQuery.data) {
     return (
       <div className="py-10 text-center text-sm text-slate-600" role="status">
         {t("app.loading")}
@@ -80,7 +81,7 @@ export function InvoiceDetailPage() {
     );
   }
 
-  if (summaryQuery.isError) {
+  if (summaryQuery.isError && !summaryQuery.data) {
     return (
       <div className="space-y-4">
         <Link
@@ -267,18 +268,29 @@ export function InvoiceDetailPage() {
 
       {activeTab === "overview" && (
         <div className="space-y-4">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <label htmlFor="summary-as-of" className="text-sm font-medium text-slate-700">
               {t("invoices.asOfDate")}
             </label>
-            <input
+            <DateInput
               id="summary-as-of"
-              type="date"
               value={asOf}
-              onChange={(e) => setAsOf(e.target.value)}
+              onChange={setAsOf}
               className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
             />
+            {summaryQuery.isFetching && (
+              <span
+                role="status"
+                aria-live="polite"
+                className="text-xs font-medium text-slate-500"
+              >
+                {t("app.updating")}
+              </span>
+            )}
           </div>
+          {summaryQuery.isError && !summaryQuery.isFetching && (
+            <ErrorNotice message={summaryQuery.error.message} />
+          )}
 
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-1">

@@ -1,5 +1,6 @@
 export { ConfirmDialog } from "./ConfirmDialog";
 export { CopyButton } from "./CopyButton";
+export { DateInput, isValidIsoDate, type DateInputProps } from "./DateInput";
 export { DateText } from "./DateText";
 export { Dialog } from "./Dialog";
 export { EmptyState } from "./EmptyState";

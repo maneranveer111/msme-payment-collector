@@ -19,7 +19,10 @@ export function InvoiceInterestLedgerTab({
   const summaryQuery = useInvoiceSummary(businessId, invoiceId, asOf, true);
   const ledgerQuery = useInvoiceLedger(businessId, invoiceId, asOf, true);
 
-  if (summaryQuery.isLoading || ledgerQuery.isLoading) {
+  if (
+    (summaryQuery.isLoading && !summaryQuery.data) ||
+    (ledgerQuery.isLoading && !ledgerQuery.data)
+  ) {
     return (
       <div className="py-8 text-center text-sm text-slate-600" role="status">
         {t("app.loading")}
@@ -27,12 +30,17 @@ export function InvoiceInterestLedgerTab({
     );
   }
 
-  if (summaryQuery.isError) return <ErrorNotice message={summaryQuery.error.message} />;
-  if (ledgerQuery.isError) return <ErrorNotice message={ledgerQuery.error.message} />;
+  if (summaryQuery.isError && !summaryQuery.data) {
+    return <ErrorNotice message={summaryQuery.error.message} />;
+  }
+  if (ledgerQuery.isError && !ledgerQuery.data) {
+    return <ErrorNotice message={ledgerQuery.error.message} />;
+  }
 
   const workingRows = summaryQuery.data?.interest_working ?? [];
   const legacyRows = summaryQuery.data?.interest_schedule?.rows ?? [];
   const ledgerLines = ledgerQuery.data?.lines ?? [];
+  const isUpdating = summaryQuery.isFetching || ledgerQuery.isFetching;
 
   const formatLedgerDesc = (l: (typeof ledgerLines)[number]) => {
     if (l.kind === "INTEREST" && l.period_start && l.period_end) {
@@ -58,9 +66,20 @@ export function InvoiceInterestLedgerTab({
 
   return (
     <div className="space-y-6">
-      <p className="text-xs font-medium text-slate-600">
-        {t("invoices.calculatedByServerNote")}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-medium text-slate-600">
+          {t("invoices.calculatedByServerNote")}
+        </p>
+        {isUpdating && (
+          <span
+            role="status"
+            aria-live="polite"
+            className="text-xs font-medium text-slate-500"
+          >
+            {t("app.updating")}
+          </span>
+        )}
+      </div>
 
       <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
         <div className="border-b border-slate-200 px-4 py-3">

@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import { apiRequest } from "../client";
 import type {
@@ -68,6 +73,7 @@ export function useInvoiceSummary(
         `/businesses/${businessId}/invoices/${invoiceId}/summary${qs}`
       ),
     enabled: Boolean(businessId && invoiceId) && enabled,
+    placeholderData: keepPreviousData,
   });
 }
 

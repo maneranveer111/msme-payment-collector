@@ -23,7 +23,8 @@
     "more": "More",
     "serverWaking": "The server is waking up. This can take up to a minute...",
     "tryAgain": "Try again",
-    "saving": "Saving..."
+    "saving": "Saving...",
+    "updating": "Updating..."
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -244,7 +245,8 @@
     "no": "No",
     "prev": "Previous",
     "next": "Next",
-    "pageInfo": "Showing {{from}}–{{to}} of {{total}}"
+    "pageInfo": "Showing {{from}}–{{to}} of {{total}}",
+    "enterCompleteDate": "Enter a complete date"
   },
   "invoices": {
     "title": "Invoices",

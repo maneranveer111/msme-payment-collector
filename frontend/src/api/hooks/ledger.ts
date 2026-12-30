@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { apiRequest } from "../client";
 import type { InvoiceLedgerResponse } from "../types";
@@ -17,5 +17,6 @@ export function useInvoiceLedger(
         `/businesses/${businessId}/invoices/${invoiceId}/ledger${qs}`
       ),
     enabled: Boolean(businessId && invoiceId) && enabled,
+    placeholderData: keepPreviousData,
   });
 }
