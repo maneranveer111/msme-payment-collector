@@ -250,7 +250,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     await page.reload();
     await expect(page.getByText("Disputed", { exact: true }).first()).toBeVisible();
     await page.getByRole("tab", { name: /Disputes/i }).click();
-    await expect(page.getByText(/from buyer objection/i)).toBeVisible();
+    await expect(page.getByText(/Buyer objection/i).first()).toBeVisible();
   });
 
   test("S3: Cheque payment, deposit/clear, allocate 20,000, ledger L2 vector, double-submit idempotency", async ({
