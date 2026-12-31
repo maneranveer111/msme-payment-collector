@@ -2891,6 +2891,8 @@ export interface components {
             status?: string | null;
             /** Needs Review Warning */
             needs_review_warning?: string | null;
+            /** Balance Due */
+            balance_due?: string | null;
         };
         /** InvoiceSummaryResponse */
         InvoiceSummaryResponse: {
@@ -2907,6 +2909,13 @@ export interface components {
             acceptance_date: string | null;
             /** Appointed Day */
             appointed_day: string | null;
+            /** Agreed Days */
+            agreed_days?: number | null;
+            /**
+             * Agreed Days Capped
+             * @default false
+             */
+            agreed_days_capped: boolean;
             /** Interest Start */
             interest_start: string | null;
             /** Interest Principal */

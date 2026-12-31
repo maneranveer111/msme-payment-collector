@@ -145,7 +145,7 @@ export function PaymentsPage() {
             <option value="">{t("payments.allStates")}</option>
             {["RECEIVED", "DEPOSITED", "EFFECTIVE", "BOUNCED", "REVERSED"].map((s) => (
               <option key={s} value={s}>
-                {s}
+                {translateEnum(t, "paymentState", s)}
               </option>
             ))}
           </select>
@@ -200,7 +200,7 @@ export function PaymentsPage() {
               {
                 key: "mode",
                 header: t("payments.mode"),
-                render: (r) => r.mode,
+                render: (r) => translateEnum(t, "paymentMode", r.mode),
               },
               {
                 key: "date",

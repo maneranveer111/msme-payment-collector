@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useParams } from "react-router-dom";
 
@@ -25,6 +25,23 @@ import {
 import { formatMoney } from "../lib/format";
 import { translateEnum } from "../lib/labels";
 import { paymentStateTone } from "./PaymentsPage";
+
+function parsePaise(raw: string): bigint {
+  const clean = raw.trim();
+  const neg = clean.startsWith("-");
+  const unsigned = neg ? clean.slice(1) : clean;
+  const [w = "0", f = ""] = unsigned.split(".");
+  const p = BigInt(w || "0") * 100n + BigInt(f.padEnd(2, "0").slice(0, 2));
+  return neg ? -p : p;
+}
+
+function formatPaise(p: bigint): string {
+  const neg = p < 0n;
+  const abs = neg ? -p : p;
+  const w = abs / 100n;
+  const f = (abs % 100n).toString().padStart(2, "0");
+  return `${neg ? "-" : ""}${w.toString()}.${f}`;
+}
 
 export function PaymentDetailPage() {
   const { t } = useTranslation();
@@ -64,6 +81,56 @@ export function PaymentDetailPage() {
   const [allocInvoiceId, setAllocInvoiceId] = useState("");
   const [allocAmount, setAllocAmount] = useState("");
 
+  const groupedAllocations = useMemo(() => {
+    const byInv = new Map<
+      string,
+      {
+        invoice_id: string;
+        invoice_number: string;
+        netPaise: bigint;
+        entries: Array<{
+          id: string;
+          isRelease: boolean;
+          absAmount: string;
+          created_at: string;
+        }>;
+      }
+    >();
+    for (const al of payment?.allocations ?? []) {
+      const p = parsePaise(al.amount);
+      const isRelease = p < 0n;
+      const absAmount = formatPaise(isRelease ? -p : p);
+      const existing = byInv.get(al.invoice_id);
+      if (existing) {
+        existing.netPaise += p;
+        existing.entries.push({
+          id: al.id,
+          isRelease,
+          absAmount,
+          created_at: al.created_at,
+        });
+      } else {
+        byInv.set(al.invoice_id, {
+          invoice_id: al.invoice_id,
+          invoice_number: al.invoice_number ?? al.invoice_id,
+          netPaise: p,
+          entries: [
+            {
+              id: al.id,
+              isRelease,
+              absAmount,
+              created_at: al.created_at,
+            },
+          ],
+        });
+      }
+    }
+    return Array.from(byInv.values()).map((g) => ({
+      ...g,
+      net: formatPaise(g.netPaise),
+    }));
+  }, [payment?.allocations]);
+
   if (paymentQuery.isLoading) {
     return (
       <div className="py-10 text-center text-sm text-slate-600" role="status">
@@ -80,8 +147,12 @@ export function PaymentDetailPage() {
     new Set([...(payment.warnings ?? []), ...(routeState?.warnings ?? [])])
   );
 
-  const confirmedInvoices = (buyerInvoicesQuery.data?.items ?? []).filter(
-    (inv) => Boolean(inv.confirmed_at) && !inv.cancelled_at
+  const openInvoices = (buyerInvoicesQuery.data?.items ?? []).filter(
+    (inv) =>
+      Boolean(inv.confirmed_at) &&
+      !inv.cancelled_at &&
+      inv.status !== "SETTLED" &&
+      inv.status !== "WRITTEN_OFF"
   );
 
   const handleEvent = async (
@@ -134,7 +205,10 @@ export function PaymentDetailPage() {
             <h1 className="text-2xl font-bold text-slate-900">
               <MoneyText value={payment.amount} />
             </h1>
-            <StatusChip label={payment.state} tone={paymentStateTone(payment.state)} />
+            <StatusChip
+              label={translateEnum(t, "paymentState", payment.state)}
+              tone={paymentStateTone(payment.state)}
+            />
             <StatusChip
               label={
                 payment.verified
@@ -145,7 +219,8 @@ export function PaymentDetailPage() {
             />
           </div>
           <p className="text-xs text-slate-600">
-            {payment.mode} · {t("payments.receivedOn")}: <DateText value={payment.received_on} />
+            {translateEnum(t, "paymentMode", payment.mode)} · {t("payments.receivedOn")}:{" "}
+            <DateText value={payment.received_on} />
             {payment.effective_on && (
               <>
                 {" "}
@@ -330,102 +405,141 @@ export function PaymentDetailPage() {
           </div>
         )}
 
-        {(payment.allocations ?? []).length > 0 && (
+        {groupedAllocations.length > 0 && (
           <ul className="divide-y divide-slate-100 text-sm">
-            {(payment.allocations ?? []).map((al) => (
-              <li key={al.id} className="py-2 flex items-center justify-between gap-2">
-                <div>
-                  <Link
-                    to={`/invoices/${al.invoice_id}`}
-                    className="font-medium text-blue-700 hover:underline"
-                  >
-                    {al.invoice_number ?? al.invoice_id}
-                  </Link>
-                  <p className="text-xs text-slate-500">
-                    <DateText value={al.created_at} />
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <MoneyText value={al.amount} className="font-semibold" />
-                  {canPrivileged && (
-                    <button
-                      type="button"
-                      disabled={
-                        recordEvent.isPending ||
-                        allocateMut.isPending ||
-                        releaseMut.isPending ||
-                        autoAllocateMut.isPending
-                      }
-                      onClick={() => {
-                        setActionErr(null);
-                        void releaseMut
-                          .mutateAsync({ invoice_id: al.invoice_id, amount: al.amount })
-                          .catch((err) =>
-                            setActionErr(
-                              err instanceof ApiError
-                                ? err.message
-                                : t("app.somethingWentWrong")
-                            )
-                          );
-                      }}
-                      className="min-h-11 rounded-lg border border-slate-300 px-3 py-1 text-xs disabled:opacity-50"
+            {groupedAllocations.map((g) => (
+              <li key={g.invoice_id} className="py-2.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <Link
+                      to={`/invoices/${g.invoice_id}`}
+                      className="inline-flex min-h-11 min-w-11 items-center font-medium text-blue-700 hover:underline"
                     >
-                      {t("payments.release")}
-                    </button>
-                  )}
+                      {g.invoice_number}
+                    </Link>
+                    <p className="text-xs text-slate-500">
+                      {t("payments.netAllocated")}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <MoneyText value={g.net} className="font-semibold" />
+                    {canPrivileged && g.netPaise > 0n && (
+                      <button
+                        type="button"
+                        disabled={
+                          recordEvent.isPending ||
+                          allocateMut.isPending ||
+                          releaseMut.isPending ||
+                          autoAllocateMut.isPending
+                        }
+                        onClick={() => {
+                          setActionErr(null);
+                          void releaseMut
+                            .mutateAsync({ invoice_id: g.invoice_id, amount: g.net })
+                            .catch((err) =>
+                              setActionErr(
+                                err instanceof ApiError
+                                  ? err.message
+                                  : t("app.somethingWentWrong")
+                              )
+                            );
+                        }}
+                        className="min-h-11 rounded-lg border border-slate-300 px-3 py-1 text-xs disabled:opacity-50"
+                      >
+                        {t("payments.release")}
+                      </button>
+                    )}
+                  </div>
                 </div>
+                <details className="text-xs text-slate-600">
+                  <summary className="cursor-pointer select-none font-medium text-slate-700">
+                    {t("payments.history")} ({g.entries.length})
+                  </summary>
+                  <ul className="mt-1 space-y-1 pl-3 border-l border-slate-200">
+                    {g.entries.map((entry) => (
+                      <li key={entry.id} className="flex items-center justify-between gap-2">
+                        <span>
+                          {entry.isRelease
+                            ? t("payments.releasedEntry")
+                            : t("payments.allocatedEntry")}{" "}
+                          · <DateText value={entry.created_at} />
+                        </span>
+                        <MoneyText value={entry.absAmount} />
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               </li>
             ))}
           </ul>
         )}
 
         {payment.state === "EFFECTIVE" && (
-          <form onSubmit={handleAllocate} className="border-t border-slate-100 pt-3 flex flex-col sm:flex-row gap-2">
-            <div className="flex-1">
-              <label htmlFor="alloc-inv" className="sr-only">
-                {t("payments.selectInvoice")}
-              </label>
-              <select
-                id="alloc-inv"
-                value={allocInvoiceId}
-                onChange={(e) => setAllocInvoiceId(e.target.value)}
-                className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          openInvoices.length === 0 ? (
+            <p className="border-t border-slate-100 pt-3 text-sm text-slate-600">
+              {t("payments.noOpenInvoices")}
+            </p>
+          ) : (
+            <form onSubmit={handleAllocate} className="border-t border-slate-100 pt-3 flex flex-col sm:flex-row gap-2">
+              <div className="flex-1">
+                <label htmlFor="alloc-inv" className="sr-only">
+                  {t("payments.selectInvoice")}
+                </label>
+                <select
+                  id="alloc-inv"
+                  value={allocInvoiceId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setAllocInvoiceId(nextId);
+                    const found = openInvoices.find((x) => x.id === nextId);
+                    if (found) {
+                      const unallocP = parsePaise(payment.unallocated_amount);
+                      const balP = parsePaise(found.balance_due ?? found.total_amount);
+                      const minP = unallocP < balP ? unallocP : balP;
+                      setAllocAmount(minP > 0n ? formatPaise(minP) : "");
+                    }
+                  }}
+                  className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="">-- {t("payments.selectInvoice")} --</option>
+                  {openInvoices.map((inv) => (
+                    <option key={inv.id} value={inv.id}>
+                      {t("payments.balanceDueOption", {
+                        number: inv.invoice_number,
+                        amount: formatMoney(inv.balance_due ?? inv.total_amount),
+                      })}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="alloc-amt" className="sr-only">
+                  {t("common.amount")}
+                </label>
+                <input
+                  id="alloc-amt"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder={t("common.amount")}
+                  value={allocAmount}
+                  onChange={(e) => setAllocAmount(e.target.value)}
+                  className="min-h-11 w-full sm:w-36 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={
+                  recordEvent.isPending ||
+                  allocateMut.isPending ||
+                  releaseMut.isPending ||
+                  autoAllocateMut.isPending
+                }
+                className="min-h-11 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
               >
-                <option value="">-- {t("payments.selectInvoice")} --</option>
-                {confirmedInvoices.map((inv) => (
-                  <option key={inv.id} value={inv.id}>
-                    {inv.invoice_number} ({formatMoney(inv.total_amount)})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="alloc-amt" className="sr-only">
-                {t("common.amount")}
-              </label>
-              <input
-                id="alloc-amt"
-                type="text"
-                inputMode="decimal"
-                placeholder={t("common.amount")}
-                value={allocAmount}
-                onChange={(e) => setAllocAmount(e.target.value)}
-                className="min-h-11 w-full sm:w-36 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={
-                recordEvent.isPending ||
-                allocateMut.isPending ||
-                releaseMut.isPending ||
-                autoAllocateMut.isPending
-              }
-              className="min-h-11 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-            >
-              {t("payments.allocate")}
-            </button>
-          </form>
+                {t("payments.allocate")}
+              </button>
+            </form>
+          )
         )}
       </section>
 
@@ -436,7 +550,7 @@ export function PaymentDetailPage() {
             <li key={ev.id} className="py-2 flex justify-between">
               <span>
                 <StatusChip
-                  label={translateEnum(t, "paymentState", ev.kind.toUpperCase())}
+                  label={translateEnum(t, "paymentEventKind", ev.kind)}
                   tone="blue"
                 />{" "}
                 {ev.note && <span className="text-xs text-slate-600">{ev.note}</span>}

@@ -213,6 +213,101 @@ def test_invoice_validation_rejects_written_agreement_without_agreed_days(
     assert res.status_code == 422
 
 
+def test_long_agreed_days_recorded_and_capped_at_45_in_summary(
+    client: TestClient, module_owner
+) -> None:
+    _, tokens, biz_id, buyer_id = module_owner
+
+    # 366 days is rejected
+    bad = client.post(
+        f"/businesses/{biz_id}/invoices",
+        headers=_headers(tokens),
+        json={
+            "buyer_id": buyer_id,
+            "invoice_number": "INV-366",
+            "invoice_date": "2026-10-20",
+            "supply_date": "2026-10-20",
+            "activity": "manufacturing",
+            "taxable_value": "1000.00",
+            "has_written_agreement": True,
+            "agreed_days": 366,
+        },
+    )
+    assert bad.status_code == 422
+
+    # 365 days is accepted
+    ok_365 = client.post(
+        f"/businesses/{biz_id}/invoices",
+        headers=_headers(tokens),
+        json={
+            "buyer_id": buyer_id,
+            "invoice_number": "INV-365",
+            "invoice_date": "2026-10-20",
+            "supply_date": "2026-10-20",
+            "activity": "manufacturing",
+            "taxable_value": "1000.00",
+            "has_written_agreement": True,
+            "agreed_days": 365,
+        },
+    )
+    assert ok_365.status_code == 201
+    assert ok_365.json()["agreed_days"] == 365
+
+    # 60 days -> appointed_day = acceptance + 45, agreed_days_capped = True
+    inv60 = client.post(
+        f"/businesses/{biz_id}/invoices",
+        headers=_headers(tokens),
+        json={
+            "buyer_id": buyer_id,
+            "invoice_number": "INV-60",
+            "invoice_date": "2026-10-20",
+            "supply_date": "2026-10-20",
+            "activity": "manufacturing",
+            "taxable_value": "100000.00",
+            "has_written_agreement": True,
+            "agreed_days": 60,
+        },
+    )
+    assert inv60.status_code == 201
+    inv60_id = inv60.json()["id"]
+    sum60 = client.get(
+        f"/businesses/{biz_id}/invoices/{inv60_id}/summary?as_of=2026-12-10",
+        headers=_headers(tokens),
+    )
+    assert sum60.status_code == 200
+    s60 = sum60.json()
+    assert s60["agreed_days"] == 60
+    assert s60["agreed_days_capped"] is True
+    assert s60["appointed_day"] == "2026-12-04"
+
+    # 30 days -> agreed_days_capped = False
+    inv30 = client.post(
+        f"/businesses/{biz_id}/invoices",
+        headers=_headers(tokens),
+        json={
+            "buyer_id": buyer_id,
+            "invoice_number": "INV-30",
+            "invoice_date": "2026-10-20",
+            "supply_date": "2026-10-20",
+            "activity": "manufacturing",
+            "taxable_value": "100000.00",
+            "has_written_agreement": True,
+            "agreed_days": 30,
+        },
+    )
+    assert inv30.status_code == 201
+    inv30_id = inv30.json()["id"]
+    sum30 = client.get(
+        f"/businesses/{biz_id}/invoices/{inv30_id}/summary?as_of=2026-12-10",
+        headers=_headers(tokens),
+    )
+    assert sum30.status_code == 200
+    s30 = sum30.json()
+    assert s30["agreed_days"] == 30
+    assert s30["agreed_days_capped"] is False
+    assert s30["appointed_day"] == "2026-11-19"
+
+
 def test_invoice_rejects_buyer_from_another_business(
     client: TestClient, module_owner
 ) -> None:

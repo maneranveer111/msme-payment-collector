@@ -186,7 +186,7 @@ describe("Invoices, detail tabs, documents, disputes, acceptance link, and CSV i
     await user.click(screen.getByLabelText(/Has written payment agreement/i));
     await user.click(screen.getByRole("button", { name: /Save draft/i }));
     expect(await screen.findByText(/up to 2 decimals/i)).toBeInTheDocument();
-    expect(screen.getByText(/Agreed days \(0–45\) is required/i)).toBeInTheDocument();
+    expect(screen.getByText(/Enter the agreed days/i)).toBeInTheDocument();
 
     await user.clear(screen.getByLabelText(/Taxable value/i));
     await user.type(screen.getByLabelText(/Taxable value/i), "1,00,000.00");
@@ -453,7 +453,7 @@ describe("Invoices, detail tabs, documents, disputes, acceptance link, and CSV i
     const user = userEvent.setup();
     const staffView = renderApp(["/invoices/inv-1"], "staff");
     await user.click(await screen.findByRole("tab", { name: /Disputes/i }));
-    expect(await screen.findByText("from buyer objection")).toBeInTheDocument();
+    expect(await screen.findByText("Buyer objection")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Resolve dispute/i })).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/^Date$/i), { target: { value: "2026-12-20" } });

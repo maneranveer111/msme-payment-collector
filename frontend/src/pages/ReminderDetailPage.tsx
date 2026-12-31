@@ -432,7 +432,9 @@ export function ReminderDetailPage() {
           <ul className="divide-y divide-slate-100 text-xs">
             {r.events.map((ev) => (
               <li key={ev.id} className="py-2 flex items-center justify-between gap-2">
-                <span className="font-medium text-slate-800">{ev.kind}</span>
+                <span className="font-medium text-slate-800">
+                  {translateEnum(t, "reminderEventKind", ev.kind)}
+                </span>
                 <span className="text-slate-500">
                   <DateText value={ev.created_at} />
                 </span>

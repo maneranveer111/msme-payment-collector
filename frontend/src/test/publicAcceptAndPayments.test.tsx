@@ -395,7 +395,9 @@ describe("Public acceptance page and payments screens", () => {
     const invSelect = screen.getByLabelText(/Select confirmed invoice/i);
     await waitFor(() => expect(invSelect.querySelectorAll("option").length).toBeGreaterThan(1));
     await user.selectOptions(invSelect, "inv-1");
-    await user.type(screen.getByPlaceholderText(/Amount/i), "99999.00");
+    const amtInput = screen.getByPlaceholderText(/Amount/i);
+    await user.clear(amtInput);
+    await user.type(amtInput, "99999.00");
     await user.click(screen.getByRole("button", { name: /^Allocate$/i }));
     expect(await screen.findByText(/max allowed is 10000.00/i)).toBeInTheDocument();
 

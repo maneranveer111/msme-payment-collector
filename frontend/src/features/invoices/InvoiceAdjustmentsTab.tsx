@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { translateEnum } from "../../lib/labels";
+
 import { ApiError } from "../../api/client";
 import {
   useCreateAdjustment,
@@ -188,7 +190,10 @@ export function InvoiceAdjustmentsTab({
             <li key={a.id} className="p-4 flex flex-wrap items-center justify-between gap-2 text-sm">
               <div className={a.voided ? "line-through text-slate-400 space-y-0.5" : "space-y-0.5"}>
                 <div className="flex items-center gap-2">
-                  <StatusChip label={a.kind} tone={a.voided ? "slate" : "blue"} />
+                  <StatusChip
+                    label={translateEnum(t, "adjustmentKind", a.kind)}
+                    tone={a.voided ? "slate" : "blue"}
+                  />
                   <MoneyText value={a.amount} className="font-semibold" />
                   {a.voided && <StatusChip label={t("invoices.voided")} tone="red" />}
                 </div>

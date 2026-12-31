@@ -586,6 +586,11 @@ def create_claim(
         },
         "rates_used": rates_used,
         "invoices": snap_invoices,
+        "totals": {
+            "invoice_count": len(claim_inv_tuples),
+            "total_balance_due": str(sum((t[1] for t in claim_inv_tuples), Decimal("0.00"))),
+            "total_interest_unpaid": str(sum((t[2] for t in claim_inv_tuples), Decimal("0.00"))),
+        },
     }
 
     claim = Claim(

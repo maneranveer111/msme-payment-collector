@@ -389,13 +389,13 @@ def invoice_write_off_and_claim_flags(
     return (wo is not None, cf is not None)
 
 
-def compute_bulk_invoice_statuses(
+def compute_bulk_invoice_snapshots(
     db: Session,
     business_id: uuid.UUID,
     invoices: list[Invoice],
     as_of: date,
-) -> dict[uuid.UUID, tuple[str, str | None]]:
-    """Compute (status, needs_review_warning) for many invoices in a fixed number of SQL queries."""
+) -> dict[uuid.UUID, tuple[str, str | None, Decimal | None]]:
+    """Compute (status, needs_review_warning, balance_due) for many invoices in a fixed number of SQL queries."""
     if not invoices:
         return {}
 
@@ -504,14 +504,14 @@ def compute_bulk_invoice_statuses(
     }
 
     rate_table = load_rate_table(db)
-    results: dict[uuid.UUID, tuple[str, str | None]] = {}
+    results: dict[uuid.UUID, tuple[str, str | None, Decimal | None]] = {}
 
     for inv in invoices:
         if inv.cancelled_at is not None:
-            results[inv.id] = (InvoiceStatus.CANCELLED.value, None)
+            results[inv.id] = (InvoiceStatus.CANCELLED.value, None, None)
             continue
         if inv.confirmed_at is None:
-            results[inv.id] = (InvoiceStatus.DRAFT.value, None)
+            results[inv.id] = (InvoiceStatus.DRAFT.value, None, None)
             continue
 
         acc_date = resolve_acceptance_date(inv, acc_events_by_inv.get(inv.id, []))
@@ -585,7 +585,7 @@ def compute_bulk_invoice_statuses(
             else:
                 balance_due = max(Decimal("0.00"), inv.total_amount - total_paid - total_adj)
         except ValueError as exc:
-            results[inv.id] = (InvoiceStatus.NEEDS_REVIEW.value, str(exc))
+            results[inv.id] = (InvoiceStatus.NEEDS_REVIEW.value, str(exc), None)
             continue
 
         status_val = derive_status(
@@ -600,6 +600,17 @@ def compute_bulk_invoice_statuses(
             written_off=inv.id in written_off_ids,
             claim_filed=inv.id in filed_claim_inv_ids,
         )
-        results[inv.id] = (status_val.value, None)
+        results[inv.id] = (status_val.value, None, balance_due)
 
     return results
+
+
+def compute_bulk_invoice_statuses(
+    db: Session,
+    business_id: uuid.UUID,
+    invoices: list[Invoice],
+    as_of: date,
+) -> dict[uuid.UUID, tuple[str, str | None]]:
+    """Compute (status, needs_review_warning) for many invoices in a fixed number of SQL queries."""
+    snapshots = compute_bulk_invoice_snapshots(db, business_id, invoices, as_of)
+    return {iid: (st, warn) for iid, (st, warn, _) in snapshots.items()}

@@ -10531,6 +10531,17 @@
               }
             ],
             "title": "Needs Review Warning"
+          },
+          "balance_due": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Due"
           }
         },
         "type": "object",
@@ -10605,6 +10616,22 @@
               }
             ],
             "title": "Appointed Day"
+          },
+          "agreed_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreed Days"
+          },
+          "agreed_days_capped": {
+            "type": "boolean",
+            "title": "Agreed Days Capped",
+            "default": false
           },
           "interest_start": {
             "anyOf": [

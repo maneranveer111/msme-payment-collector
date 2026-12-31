@@ -29,23 +29,6 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function sumMoneyStrings(values: Array<string | undefined>): string {
-  let paise = 0n;
-  for (const raw of values) {
-    if (!raw) continue;
-    const neg = raw.startsWith("-");
-    const clean = neg ? raw.slice(1) : raw;
-    const [whole = "0", frac = ""] = clean.split(".");
-    const p = BigInt(whole) * 100n + BigInt(frac.padEnd(2, "0").slice(0, 2));
-    paise += neg ? -p : p;
-  }
-  const sign = paise < 0n ? "-" : "";
-  const abs = paise < 0n ? -paise : paise;
-  const w = abs / 100n;
-  const f = (abs % 100n).toString().padStart(2, "0");
-  return `${sign}${w.toString()}.${f}`;
-}
-
 export function ClaimDetailPage() {
   const { t } = useTranslation();
   const { claimId } = useParams();
@@ -342,25 +325,38 @@ export function ClaimDetailPage() {
 
       <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-2 text-sm">
         <h2 className="font-semibold text-slate-900">{t("claims.snapshotSummary")}</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-700">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs text-slate-700">
           <div>
             <span className="text-slate-500">{t("claims.invoiceCount")}: </span>
             <span className="font-medium">
-              {Array.isArray(snap.invoices)
-                ? snap.invoices.length
-                : claim.claim_invoices?.length ?? 0}
+              {(snap.totals as { invoice_count?: number } | undefined)?.invoice_count ??
+                (Array.isArray(snap.invoices)
+                  ? snap.invoices.length
+                  : claim.claim_invoices?.length ?? 0)}
             </span>
           </div>
           <div>
             <span className="text-slate-500">{t("claims.totalBalanceDue")}: </span>
             <span className="font-medium">
-              {Array.isArray(snap.invoices) && snap.invoices.length > 0 ? (
+              {(snap.totals as { total_balance_due?: string } | undefined)?.total_balance_due ? (
                 <MoneyText
-                  value={sumMoneyStrings(
-                    (snap.invoices as Array<{ balance_due?: string }>).map(
-                      (item) => item.balance_due
-                    )
-                  )}
+                  value={
+                    (snap.totals as { total_balance_due: string }).total_balance_due
+                  }
+                />
+              ) : (
+                "—"
+              )}
+            </span>
+          </div>
+          <div>
+            <span className="text-slate-500">{t("claims.interestTotal")}: </span>
+            <span className="font-medium">
+              {(snap.totals as { total_interest_unpaid?: string } | undefined)?.total_interest_unpaid ? (
+                <MoneyText
+                  value={
+                    (snap.totals as { total_interest_unpaid: string }).total_interest_unpaid
+                  }
                 />
               ) : (
                 "—"
@@ -403,7 +399,9 @@ export function ClaimDetailPage() {
           <ul className="divide-y divide-slate-100 text-xs">
             {claim.events.map((ev) => (
               <li key={ev.id} className="py-2 flex items-center justify-between gap-2">
-                <span className="font-medium text-slate-800">{ev.kind}</span>
+                <span className="font-medium text-slate-800">
+                  {translateEnum(t, "claimEventKind", ev.kind)}
+                </span>
                 <span className="text-slate-500">
                   <DateText value={ev.occurred_on} />
                 </span>

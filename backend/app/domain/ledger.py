@@ -23,6 +23,28 @@ class PaymentOrder(str, Enum):
     PRINCIPAL_FIRST = "PRINCIPAL_FIRST"
 
 
+def format_inr(amount: Decimal) -> str:
+    """Format a Decimal amount with Indian digit grouping and ₹ prefix."""
+    q = amount.quantize(_TWO_PLACES, rounding=ROUND_HALF_UP)
+    neg = q < Decimal("0")
+    s = f"{abs(q):.2f}"
+    int_part, frac_part = s.split(".")
+    if len(int_part) <= 3:
+        grouped = int_part
+    else:
+        last3 = int_part[-3:]
+        rest = int_part[:-3]
+        chunks: list[str] = []
+        while len(rest) > 2:
+            chunks.append(rest[-2:])
+            rest = rest[:-2]
+        if rest:
+            chunks.append(rest)
+        grouped = ",".join(reversed(chunks)) + "," + last3
+    prefix = "-₹" if neg else "₹"
+    return f"{prefix}{grouped}.{frac_part}"
+
+
 class OverpaymentError(ValueError):
     """Raised when a payment, adjustment, or waiver exceeds what the ledger can absorb."""
 
@@ -30,7 +52,8 @@ class OverpaymentError(ValueError):
         self.event_date = event_date
         self.max_allowed = max_allowed
         super().__init__(
-            message or f"Event amount on {event_date} exceeds maximum allowed {max_allowed}"
+            message
+            or f"This invoice can take at most {format_inr(max_allowed)} on {event_date.strftime('%d/%m/%Y')}."
         )
 
 

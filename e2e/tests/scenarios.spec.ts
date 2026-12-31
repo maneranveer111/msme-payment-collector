@@ -116,7 +116,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     await page.locator("#acc-buyer-name").fill("ABC Rep");
     await page.getByRole("button", { name: /Record event/i }).click();
     await expect(
-      page.getByRole("listitem").getByText("buyer_confirmed").first()
+      page.getByRole("listitem").getByText("Buyer confirmed").first()
     ).toBeVisible();
 
     // Overview as_of 2027-02-04 -> golden numbers
@@ -189,7 +189,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     await page.reload();
     await page.getByRole("tab", { name: /Acceptance/i }).click();
     await expect(
-      page.getByRole("listitem").getByText("buyer_confirmed").first()
+      page.getByRole("listitem").getByText("Buyer confirmed").first()
     ).toBeVisible();
 
     // Second invoice INV-E2E-002 (relative dates: today - 70 days, 30 days agreement)
@@ -283,11 +283,11 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
 
     // Mark deposited then cleared on 2026-12-20
     await page.getByRole("button", { name: /Mark deposited/i }).click();
-    await expect(page.getByText("DEPOSITED").first()).toBeVisible();
+    await expect(page.getByText("Deposited").first()).toBeVisible();
 
     await page.locator("#chq-clear-date").fill("2026-12-20");
     await page.getByRole("button", { name: /Mark cleared/i }).click();
-    await expect(page.getByText("EFFECTIVE").first()).toBeVisible();
+    await expect(page.getByText("Effective").first()).toBeVisible();
 
     // Allocate 20000.00 to INV-E2E-001
     await expect(page.locator(`#alloc-inv option[value="${inv1Id}"]`)).toBeAttached();
@@ -401,7 +401,7 @@ test.describe.serial("MSME Payment Collector E2E Scenarios", () => {
     await page.locator("#acc-buyer-name").fill("ABC Rep");
     await page.getByRole("button", { name: /Record event/i }).click();
     await expect(
-      page.getByRole("listitem").getByText("buyer_confirmed").first()
+      page.getByRole("listitem").getByText("Buyer confirmed").first()
     ).toBeVisible();
 
     await page.goto("/reminders");

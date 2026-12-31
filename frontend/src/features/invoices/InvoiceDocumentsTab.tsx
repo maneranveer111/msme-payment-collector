@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { translateEnum } from "../../lib/labels";
+
 import { ApiError } from "../../api/client";
 import {
   downloadDocumentBlob,
@@ -213,7 +215,10 @@ export function InvoiceDocumentsTab({
             <li key={doc.id} className="p-3.5 flex flex-wrap items-center justify-between gap-2 text-sm">
               <div className="space-y-0.5 min-w-0">
                 <p className={`font-medium ${doc.deleted_at ? "line-through text-slate-400" : "text-slate-900"}`}>
-                  {doc.original_filename} <span className="text-xs text-slate-500">({doc.kind})</span>
+                  {doc.original_filename}{" "}
+                  <span className="text-xs text-slate-500">
+                    ({translateEnum(t, "documentKind", doc.kind)})
+                  </span>
                 </p>
                 <p className="text-xs text-slate-500">
                   {doc.size_bytes} B · SHA-256: {doc.sha256.slice(0, 12)}… · <DateText value={doc.uploaded_at} />

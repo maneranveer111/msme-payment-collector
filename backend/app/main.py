@@ -22,7 +22,7 @@ from app.api.routes.internal import router as internal_router
 from app.api.routes.invoice_import import router as invoice_import_router
 from app.api.routes.invoices import router as invoices_router
 from app.api.routes.notifications import router as notifications_router
-from app.api.routes.payments import router as payments_router
+from app.api.routes.payments import ConflictDetailError, router as payments_router
 from app.api.routes.promises import router as promises_router
 from app.api.routes.rates import router as rates_router
 from app.api.routes.reminders import router as reminders_router
@@ -114,6 +114,19 @@ def create_app(*, app_env: str | None = None) -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
 
         return response
+
+    @application.exception_handler(ConflictDetailError)
+    async def conflict_detail_exception_handler(
+        _request: Request, exc: ConflictDetailError
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "detail": exc.detail,
+                "code": exc.code,
+                "max_allowed": str(exc.max_allowed),
+            },
+        )
 
     @application.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception):

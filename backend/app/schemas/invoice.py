@@ -182,6 +182,7 @@ class InvoiceResponse(BaseModel):
     updated_at: datetime
     status: str | None = None
     needs_review_warning: str | None = None
+    balance_due: Decimal | None = None
 
 
 class InvoiceListResponse(BaseModel):
@@ -251,6 +252,8 @@ class InvoiceSummaryResponse(BaseModel):
     eligibility: EligibilitySummary
     acceptance_date: date | None
     appointed_day: date | None
+    agreed_days: int | None = None
+    agreed_days_capped: bool = False
     interest_start: date | None
     interest_principal: Decimal
     interest_includes_gst: bool

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { translateEnum } from "../../lib/labels";
+
 import { ApiError } from "../../api/client";
 import {
   useCreateDispute,
@@ -186,18 +188,20 @@ export function InvoiceDisputesTab({
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusChip
-                    label={d.status}
+                    label={translateEnum(t, "disputeStatus", d.status)}
                     tone={d.status === "open" ? "amber" : "green"}
                   />
-                  {d.source === "buyer_objection" && (
-                    <StatusChip label={t("invoices.fromBuyerObjection")} tone="blue" />
-                  )}
+                  <span className="text-xs text-slate-500">
+                    {translateEnum(t, "disputeSource", d.source)}
+                  </span>
                   <MoneyText value={d.disputed_amount} className="font-semibold" />
                 </div>
                 <p className="text-slate-700">{d.reason}</p>
                 <p className="text-xs text-slate-500">
                   <DateText value={d.opened_on} />
-                  {d.resolution ? ` · ${d.resolution}` : ""}
+                  {d.resolution
+                    ? ` · ${translateEnum(t, "disputeResolution", d.resolution)}`
+                    : ""}
                 </p>
               </div>
               {d.status === "open" && (

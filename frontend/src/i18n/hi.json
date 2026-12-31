@@ -246,7 +246,8 @@
     "prev": "पिछला",
     "next": "अगला",
     "pageInfo": "{{total}} में से {{from}}–{{to}} दिखा रहे हैं",
-    "enterCompleteDate": "कृपया पूरा दिनांक दर्ज करें"
+    "enterCompleteDate": "कृपया पूरा दिनांक दर्ज करें",
+    "clear": "साफ़ करें"
   },
   "invoices": {
     "title": "चालान",
@@ -384,7 +385,12 @@
     "importConfirm": "मान्य ड्राफ्ट आयात करें",
     "dryRunSummary": "कुल: {{total}} | मान्य: {{valid}} | त्रुटियां: {{errors}}",
     "importSuccess": "{{count}} ड्राफ्ट चालान बनाए गए।",
-    "viewDrafts": "ड्राफ्ट चालान देखें"
+    "viewDrafts": "ड्राफ्ट चालान देखें",
+    "agreedDaysHelper": "कानून भुगतान अवधि को 45 दिनों तक सीमित करता है; ऐप स्वतः ही सीमा लागू करता है।",
+    "agreedDaysWholeNumber": "दिनों की पूर्ण संख्या दर्ज करें",
+    "agreedDaysEmpty": "सहमत दिन दर्ज करें",
+    "agreedDaysCappedNote": "सहमत {{days}} दिन; अधिकतम कानूनी सीमा 45 दिन लागू है",
+    "noBuyerFound": "कोई खरीदार नहीं मिला। खोज साफ़ करें या पहले खरीदार जोड़ें।"
   },
   "publicAccept": {
     "title": "चालान प्राप्ति पुष्टि",
@@ -449,7 +455,13 @@
     "autoAllocateConfirmDesc": "इस खरीदार के खुले पुष्ट चालानों में सबसे पुरानी देय तिथि के क्रम से अनावंटित राशि आवंटित करता है।",
     "receipt": "रसीद",
     "receiptTitle": "भुगतान रसीद",
-    "invoicesApplied": "लागू चालान"
+    "invoicesApplied": "लागू चालान",
+    "noOpenInvoices": "इस खरीदार के लिए कोई खुला चालान नहीं है",
+    "balanceDueOption": "{{number}} - बकाया राशि {{amount}}",
+    "netAllocated": "शुद्ध आवंटित",
+    "history": "इतिहास",
+    "allocatedEntry": "आवंटित",
+    "releasedEntry": "मुक्त किया गया"
   },
   "statements": {
     "title": "बैंक विवरण",
@@ -566,7 +578,8 @@
     "snapshotSummary": "स्नैपशॉट सारांश",
     "invoiceCount": "चालान",
     "totalBalanceDue": "कुल बकाया राशि",
-    "asOfDate": "तिथि तक"
+    "asOfDate": "तिथि तक",
+    "interestTotal": "कुल ब्याज"
   },
   "enums": {
     "invoiceStatus": {
@@ -604,10 +617,11 @@
     },
     "reminderStatus": {
       "draft": "ड्राफ्ट",
-      "approved": "अनुमोदित",
+      "approved": "स्वीकृत",
       "sent": "भेजा गया",
       "failed": "विफल",
-      "cancelled": "रद्द"
+      "cancelled": "रद्द",
+      "sending": "भेजा जा रहा है"
     },
     "claimStatus": {
       "draft": "ड्राफ्ट",
@@ -634,6 +648,106 @@
     "periodType": {
       "full": "पूर्ण",
       "partial": "आंशिक"
+    },
+    "paymentEventKind": {
+      "deposited": "जमा किया गया",
+      "cleared": "समाशोधित",
+      "bounced": "बाउंस",
+      "verified": "सत्यापित",
+      "reversed": "पलटा गया",
+      "DEPOSITED": "जमा किया गया",
+      "CLEARED": "समाशोधित",
+      "BOUNCED": "बाउंस",
+      "VERIFIED": "सत्यापित",
+      "REVERSED": "पलटा गया"
+    },
+    "paymentMode": {
+      "cheque": "चेक",
+      "upi": "यूपीआई",
+      "neft_rtgs": "एनईएफटी / आरटीजीएस",
+      "cash": "नकद",
+      "other": "अन्य"
+    },
+    "eligibilityResult": {
+      "ELIGIBLE": "पात्र",
+      "UNCERTAIN": "अनिश्चित",
+      "LIKELY_NOT_ELIGIBLE": "संभवतः अपात्र"
+    },
+    "acceptanceEventKind": {
+      "delivery_recorded": "डिलीवरी दर्ज",
+      "buyer_confirmed": "खरीदार द्वारा पुष्टि",
+      "objection_raised": "आपत्ति दर्ज",
+      "objection_removed": "आपत्ति हटाई गई"
+    },
+    "acceptanceSource": {
+      "buyer_link": "खरीदार लिंक",
+      "owner": "मालिक"
+    },
+    "disputeSource": {
+      "buyer_objection": "खरीदार की आपत्ति",
+      "owner_entered": "मालिक द्वारा दर्ज"
+    },
+    "disputeStatus": {
+      "open": "खुला",
+      "resolved": "समाधानित"
+    },
+    "disputeResolution": {
+      "settled": "निपटान",
+      "credit_note": "क्रेडिट नोट",
+      "withdrawn": "वापस लिया गया",
+      "escalated": "आगे बढ़ाया गया"
+    },
+    "promiseStatus": {
+      "OPEN": "खुला",
+      "MISSED": "चूक गया",
+      "FULFILLED": "पूरा हुआ",
+      "CANCELLED": "रद्द"
+    },
+    "promiseSource": {
+      "buyer_link": "खरीदार लिंक",
+      "owner": "मालिक",
+      "auto": "स्वतः"
+    },
+    "adjustmentKind": {
+      "tds": "टीडीएस",
+      "discount": "छूट",
+      "credit_note": "क्रेडिट नोट",
+      "return": "वापसी",
+      "interest_waiver": "ब्याज माफी"
+    },
+    "documentKind": {
+      "invoice_copy": "चालान प्रति",
+      "purchase_order": "क्रय आदेश",
+      "challan": "चालान",
+      "e_way_bill": "ई-वे बिल",
+      "transport_receipt": "परिवहन रसीद",
+      "buyer_email": "खरीदार ईमेल",
+      "payment_proof": "भुगतान प्रमाण",
+      "cheque_image": "चेक छवि",
+      "cash_receipt": "नकद रसीद",
+      "dispute_letter": "विवाद पत्र",
+      "statement": "बैंक विवरण",
+      "other": "अन्य"
+    },
+    "claimEventKind": {
+      "note": "टिप्पणी",
+      "submitted": "प्रस्तुत",
+      "hearing": "सुनवाई",
+      "award": "निर्णय"
+    },
+    "reminderEventKind": {
+      "generated": "बनाया गया",
+      "edited": "संपादित",
+      "approved": "स्वीकृत",
+      "sent": "भेजा गया",
+      "failed": "विफल",
+      "cancelled": "रद्द",
+      "regenerated": "पुनः बनाया गया"
+    },
+    "limitationStatus": {
+      "OK": "समय-सीमा के भीतर",
+      "EXPIRING_SOON": "शीघ्र समाप्त",
+      "EXPIRED": "समाप्त"
     }
   },
   "publicUnsubscribe": {

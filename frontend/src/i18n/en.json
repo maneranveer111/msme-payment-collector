@@ -246,7 +246,8 @@
     "prev": "Previous",
     "next": "Next",
     "pageInfo": "Showing {{from}}–{{to}} of {{total}}",
-    "enterCompleteDate": "Enter a complete date"
+    "enterCompleteDate": "Enter a complete date",
+    "clear": "Clear"
   },
   "invoices": {
     "title": "Invoices",
@@ -384,7 +385,12 @@
     "importConfirm": "Import valid drafts",
     "dryRunSummary": "Total: {{total}} | Valid: {{valid}} | Errors: {{errors}}",
     "importSuccess": "Created {{count}} draft invoices.",
-    "viewDrafts": "View draft invoices"
+    "viewDrafts": "View draft invoices",
+    "agreedDaysHelper": "The law limits the payment period to 45 days; the app applies the limit automatically.",
+    "agreedDaysWholeNumber": "Enter a whole number of days",
+    "agreedDaysEmpty": "Enter the agreed days",
+    "agreedDaysCappedNote": "Agreed {{days}} days; the legal maximum of 45 days is applied",
+    "noBuyerFound": "No buyer found. Clear the search or add the buyer first."
   },
   "publicAccept": {
     "title": "Invoice Receipt Confirmation",
@@ -449,7 +455,13 @@
     "autoAllocateConfirmDesc": "Allocates remaining unallocated amount across this buyer's open confirmed invoices oldest-due first.",
     "receipt": "Receipt",
     "receiptTitle": "Payment Receipt",
-    "invoicesApplied": "Invoices applied"
+    "invoicesApplied": "Invoices applied",
+    "noOpenInvoices": "No open invoices for this buyer",
+    "balanceDueOption": "{{number}} - balance due {{amount}}",
+    "netAllocated": "Net allocated",
+    "history": "History",
+    "allocatedEntry": "Allocated",
+    "releasedEntry": "Released"
   },
   "statements": {
     "title": "Bank Statements",
@@ -566,7 +578,8 @@
     "snapshotSummary": "Snapshot summary",
     "invoiceCount": "Invoices",
     "totalBalanceDue": "Total balance due",
-    "asOfDate": "As-of date"
+    "asOfDate": "As-of date",
+    "interestTotal": "Interest total"
   },
   "enums": {
     "invoiceStatus": {
@@ -607,7 +620,8 @@
       "approved": "Approved",
       "sent": "Sent",
       "failed": "Failed",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "sending": "Sending"
     },
     "claimStatus": {
       "draft": "Draft",
@@ -634,6 +648,106 @@
     "periodType": {
       "full": "Full",
       "partial": "Partial"
+    },
+    "paymentEventKind": {
+      "deposited": "Deposited",
+      "cleared": "Cleared",
+      "bounced": "Bounced",
+      "verified": "Verified",
+      "reversed": "Reversed",
+      "DEPOSITED": "Deposited",
+      "CLEARED": "Cleared",
+      "BOUNCED": "Bounced",
+      "VERIFIED": "Verified",
+      "REVERSED": "Reversed"
+    },
+    "paymentMode": {
+      "cheque": "Cheque",
+      "upi": "UPI",
+      "neft_rtgs": "NEFT / RTGS",
+      "cash": "Cash",
+      "other": "Other"
+    },
+    "eligibilityResult": {
+      "ELIGIBLE": "Eligible",
+      "UNCERTAIN": "Uncertain",
+      "LIKELY_NOT_ELIGIBLE": "Likely not eligible"
+    },
+    "acceptanceEventKind": {
+      "delivery_recorded": "Delivery recorded",
+      "buyer_confirmed": "Buyer confirmed",
+      "objection_raised": "Objection raised",
+      "objection_removed": "Objection removed"
+    },
+    "acceptanceSource": {
+      "buyer_link": "Buyer link",
+      "owner": "Owner"
+    },
+    "disputeSource": {
+      "buyer_objection": "Buyer objection",
+      "owner_entered": "Owner entered"
+    },
+    "disputeStatus": {
+      "open": "Open",
+      "resolved": "Resolved"
+    },
+    "disputeResolution": {
+      "settled": "Settled",
+      "credit_note": "Credit note",
+      "withdrawn": "Withdrawn",
+      "escalated": "Escalated"
+    },
+    "promiseStatus": {
+      "OPEN": "Open",
+      "MISSED": "Missed",
+      "FULFILLED": "Fulfilled",
+      "CANCELLED": "Cancelled"
+    },
+    "promiseSource": {
+      "buyer_link": "Buyer link",
+      "owner": "Owner",
+      "auto": "Auto"
+    },
+    "adjustmentKind": {
+      "tds": "TDS",
+      "discount": "Discount",
+      "credit_note": "Credit note",
+      "return": "Return",
+      "interest_waiver": "Interest waiver"
+    },
+    "documentKind": {
+      "invoice_copy": "Invoice copy",
+      "purchase_order": "Purchase order",
+      "challan": "Challan",
+      "e_way_bill": "E-way bill",
+      "transport_receipt": "Transport receipt",
+      "buyer_email": "Buyer email",
+      "payment_proof": "Payment proof",
+      "cheque_image": "Cheque image",
+      "cash_receipt": "Cash receipt",
+      "dispute_letter": "Dispute letter",
+      "statement": "Statement",
+      "other": "Other"
+    },
+    "claimEventKind": {
+      "note": "Note",
+      "submitted": "Submitted",
+      "hearing": "Hearing",
+      "award": "Award"
+    },
+    "reminderEventKind": {
+      "generated": "Generated",
+      "edited": "Edited",
+      "approved": "Approved",
+      "sent": "Sent",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "regenerated": "Regenerated"
+    },
+    "limitationStatus": {
+      "OK": "Within limit",
+      "EXPIRING_SOON": "Expiring soon",
+      "EXPIRED": "Expired"
     }
   },
   "publicUnsubscribe": {

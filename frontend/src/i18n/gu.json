@@ -246,7 +246,8 @@
     "prev": "પાછળ",
     "next": "આગળ",
     "pageInfo": "{{total}} માંથી {{from}}–{{to}} બતાવી રહ્યા છીએ",
-    "enterCompleteDate": "કૃપા કરીને સંપૂર્ણ તારીખ દાખલ કરો"
+    "enterCompleteDate": "કૃપા કરીને સંપૂર્ણ તારીખ દાખલ કરો",
+    "clear": "સાફ કરો"
   },
   "invoices": {
     "title": "ઇન્વોઇસ",
@@ -384,7 +385,12 @@
     "importConfirm": "માન્ય ડ્રાફ્ટ આયાત કરો",
     "dryRunSummary": "કુલ: {{total}} | માન્ય: {{valid}} | ભૂલો: {{errors}}",
     "importSuccess": "{{count}} ડ્રાફ્ટ ઇન્વોઇસ બનાવ્યા.",
-    "viewDrafts": "ડ્રાફ્ટ ઇન્વોઇસ જુઓ"
+    "viewDrafts": "ડ્રાફ્ટ ઇન્વોઇસ જુઓ",
+    "agreedDaysHelper": "કાયદો ચુકવણીની મુદત 45 દિવસ સુધી મર્યાદિત કરે છે; એપ આપમેળે મર્યાદા લાગુ કરે છે.",
+    "agreedDaysWholeNumber": "દિવસોની પૂર્ણ સંખ્યા દાખલ કરો",
+    "agreedDaysEmpty": "સંમત દિવસો દાખલ કરો",
+    "agreedDaysCappedNote": "સંમત {{days}} દિવસ; 45 દિવસની કાનૂની મર્યાદા લાગુ છે",
+    "noBuyerFound": "કોઈ ખરીદનાર મળ્યો નથી. શોધ સાફ કરો અથવા પહેલા ખરીદનાર ઉમેરો."
   },
   "publicAccept": {
     "title": "ઇન્વોઇસ પ્રાપ્તિ પુષ્ટિ",
@@ -449,7 +455,13 @@
     "autoAllocateConfirmDesc": "આ ખરીદદારના ખુલ્લા પુષ્ટ ઇન્વોઇસમાં સૌથી જૂની નિયત તારીખ મુજબ બાકી રકમ ફાળવે છે.",
     "receipt": "રસીદ",
     "receiptTitle": "ચુકવણી રસીદ",
-    "invoicesApplied": "લાગુ ઇન્વોઇસ"
+    "invoicesApplied": "લાગુ ઇન્વોઇસ",
+    "noOpenInvoices": "આ ખરીદનાર માટે કોઈ ખુલ્લું બિલ નથી",
+    "balanceDueOption": "{{number}} - બાકી રકમ {{amount}}",
+    "netAllocated": "ચોખ્ખી ફાળવેલ રકમ",
+    "history": "ઇતિહાસ",
+    "allocatedEntry": "ફાળવેલ",
+    "releasedEntry": "મુક્ત કરેલ"
   },
   "statements": {
     "title": "બેંક સ્ટેટમેન્ટ",
@@ -566,7 +578,8 @@
     "snapshotSummary": "સ્નેપશોટ સારાંશ",
     "invoiceCount": "ઇન્વોઇસ",
     "totalBalanceDue": "કુલ બાકી રકમ",
-    "asOfDate": "તારીખ સુધી"
+    "asOfDate": "તારીખ સુધી",
+    "interestTotal": "કુલ વ્યાજ"
   },
   "enums": {
     "invoiceStatus": {
@@ -607,7 +620,8 @@
       "approved": "મંજૂર",
       "sent": "મોકલેલ",
       "failed": "નિષ્ફળ",
-      "cancelled": "રદ"
+      "cancelled": "રદ",
+      "sending": "મોકલાઈ રહ્યું છે"
     },
     "claimStatus": {
       "draft": "ડ્રાફ્ટ",
@@ -634,6 +648,106 @@
     "periodType": {
       "full": "પૂર્ણ",
       "partial": "આંશિક"
+    },
+    "paymentEventKind": {
+      "deposited": "જમા કરેલ",
+      "cleared": "ક્લિયર થયેલ",
+      "bounced": "બાઉન્સ",
+      "verified": "ચકાસાયેલ",
+      "reversed": "રદ થયેલ",
+      "DEPOSITED": "જમા કરેલ",
+      "CLEARED": "ક્લિયર થયેલ",
+      "BOUNCED": "બાઉન્સ",
+      "VERIFIED": "ચકાસાયેલ",
+      "REVERSED": "રદ થયેલ"
+    },
+    "paymentMode": {
+      "cheque": "ચેક",
+      "upi": "યુપીઆઈ",
+      "neft_rtgs": "એનઈએફટી / આરટીજીએસ",
+      "cash": "રોકડ",
+      "other": "અન્ય"
+    },
+    "eligibilityResult": {
+      "ELIGIBLE": "પાત્ર",
+      "UNCERTAIN": "અનિશ્ચિત",
+      "LIKELY_NOT_ELIGIBLE": "સંભવતઃ અપાત્ર"
+    },
+    "acceptanceEventKind": {
+      "delivery_recorded": "ડિલિવરી નોંધાઈ",
+      "buyer_confirmed": "ખરીદનારે પુષ્ટિ કરી",
+      "objection_raised": "વાંધો નોંધાયો",
+      "objection_removed": "વાંધો દૂર થયો"
+    },
+    "acceptanceSource": {
+      "buyer_link": "ખરીદનાર લિંક",
+      "owner": "માલિક"
+    },
+    "disputeSource": {
+      "buyer_objection": "ખરીદનારનો વાંધો",
+      "owner_entered": "માલિકે દાખલ કરેલ"
+    },
+    "disputeStatus": {
+      "open": "ખુલ્લું",
+      "resolved": "ઉકેલાયેલ"
+    },
+    "disputeResolution": {
+      "settled": "સમાધાન",
+      "credit_note": "ક્રેડિટ નોટ",
+      "withdrawn": "પાછું ખેંચેલ",
+      "escalated": "આગળ વધારેલ"
+    },
+    "promiseStatus": {
+      "OPEN": "ખુલ્લું",
+      "MISSED": "ચૂકી ગયેલ",
+      "FULFILLED": "પૂર્ણ થયેલ",
+      "CANCELLED": "રદ"
+    },
+    "promiseSource": {
+      "buyer_link": "ખરીદનાર લિંક",
+      "owner": "માલિક",
+      "auto": "આપમેળે"
+    },
+    "adjustmentKind": {
+      "tds": "ટીડીએસ",
+      "discount": "વળતર",
+      "credit_note": "ક્રેડિટ નોટ",
+      "return": "પરત",
+      "interest_waiver": "વ્યાજ માફી"
+    },
+    "documentKind": {
+      "invoice_copy": "બિલની નકલ",
+      "purchase_order": "ખરીદ ઓર્ડર",
+      "challan": "ચલણ",
+      "e_way_bill": "ઈ-વે બિલ",
+      "transport_receipt": "પરિવહન રસીદ",
+      "buyer_email": "ખરીદનાર ઈમેલ",
+      "payment_proof": "ચુકવણી પુરાવો",
+      "cheque_image": "ચેકની છબી",
+      "cash_receipt": "રોકડ રસીદ",
+      "dispute_letter": "તકરાર પત્ર",
+      "statement": "સ્ટેટમેન્ટ",
+      "other": "અન્ય"
+    },
+    "claimEventKind": {
+      "note": "નોંધ",
+      "submitted": "સબમિટ કરેલ",
+      "hearing": "સુનાવણી",
+      "award": "ચુકાદો"
+    },
+    "reminderEventKind": {
+      "generated": "તૈયાર કરેલ",
+      "edited": "સુધારેલ",
+      "approved": "મંજૂર",
+      "sent": "મોકલેલ",
+      "failed": "નિષ્ફળ",
+      "cancelled": "રદ",
+      "regenerated": "ફરી તૈયાર કરેલ"
+    },
+    "limitationStatus": {
+      "OK": "મર્યાદામાં",
+      "EXPIRING_SOON": "ટૂંક સમયમાં સમાપ્ત",
+      "EXPIRED": "સમાપ્ત"
     }
   },
   "publicUnsubscribe": {

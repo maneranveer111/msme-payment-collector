@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { translateEnum } from "../../lib/labels";
+
 import { ApiError } from "../../api/client";
 import {
   useCancelPromise,
@@ -152,14 +154,17 @@ export function InvoicePromisesTab({
             <li key={p.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2">
-                  <StatusChip label={p.status} tone={promiseTone(p.status)} />
+                  <StatusChip
+                    label={translateEnum(t, "promiseStatus", p.status)}
+                    tone={promiseTone(p.status)}
+                  />
                   <span className="font-medium">
                     <DateText value={p.promised_on} />
                   </span>
                   {p.promised_amount && <MoneyText value={p.promised_amount} />}
                 </div>
                 <p className="text-xs text-slate-600">
-                  {p.source}
+                  {translateEnum(t, "promiseSource", p.source)}
                   {p.note ? ` · ${p.note}` : ""}
                 </p>
               </div>

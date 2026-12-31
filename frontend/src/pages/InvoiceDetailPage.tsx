@@ -327,6 +327,11 @@ export function InvoiceDetailPage() {
             <div>
               <p className="text-xs text-slate-500">{t("invoices.appointedDay")}</p>
               <p className="font-medium"><DateText value={summary.appointed_day} /></p>
+              {summary.agreed_days_capped && summary.agreed_days !== null && summary.agreed_days !== undefined && (
+                <p className="text-xs text-amber-700 mt-0.5">
+                  {t("invoices.agreedDaysCappedNote", { days: summary.agreed_days })}
+                </p>
+              )}
             </div>
             <div>
               <p className="text-xs text-slate-500">{t("invoices.interestStart")}</p>
@@ -352,7 +357,10 @@ export function InvoiceDetailPage() {
           <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-2 text-sm">
             <div className="flex items-center gap-2">
               <span className="font-semibold text-slate-900">{t("invoices.eligibility")}:</span>
-              <StatusChip label={eligResult} tone={eligibilityTone(eligResult)} />
+              <StatusChip
+                label={translateEnum(t, "eligibilityResult", eligResult)}
+                tone={eligibilityTone(eligResult)}
+              />
             </div>
             <ul className="list-disc list-inside text-xs text-slate-700 space-y-0.5">
               {summary.eligibility.reasons.map((r, i) => (
@@ -366,7 +374,7 @@ export function InvoiceDetailPage() {
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-slate-900">{t("invoices.limitation")}:</span>
                 <StatusChip
-                  label={summary.limitation.status}
+                  label={translateEnum(t, "limitationStatus", summary.limitation.status)}
                   tone={summary.limitation.status === "OK" ? "green" : "amber"}
                 />
               </div>

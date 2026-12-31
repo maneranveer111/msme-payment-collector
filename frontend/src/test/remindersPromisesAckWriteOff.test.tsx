@@ -445,7 +445,7 @@ describe("Reminders, promises, acknowledgements, write-off, and buyer opt-in", (
 
     // Promises tab + date validation
     await user.click(screen.getByRole("tab", { name: /Promises/i }));
-    expect(await screen.findByText("OPEN")).toBeInTheDocument();
+    expect(await screen.findByText("Open")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Record promise/i }));
     const dateInput = screen.getByLabelText(/Promised date/i);
     await user.clear(dateInput);

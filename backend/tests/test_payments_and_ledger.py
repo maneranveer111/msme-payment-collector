@@ -359,14 +359,18 @@ def test_allocation_rules_overpayment_release_and_fifo_auto_allocate(
         ).status_code
         == 409
     )
-    # Overpaying an invoice rejected with max_allowed
+    # Overpaying an invoice rejected with readable message + code + max_allowed
     over_inv = client.post(
         f"/businesses/{biz_id}/payments/{pmt_id}/allocations",
         headers=_headers(tokens),
         json={"invoice_id": inv1, "amount": "1200.00"},
     )
     assert over_inv.status_code == 409
-    assert "max_allowed=" in over_inv.json()["detail"]
+    over_body = over_inv.json()
+    assert over_body["detail"].startswith("This invoice can take at most ₹")
+    assert "max_allowed=" not in over_body["detail"]
+    assert over_body["code"] == "OVERPAYMENT"
+    assert over_body["max_allowed"] == "1009.10"
 
     # Sequential concurrency-style over-allocation of payment
     assert (
@@ -961,6 +965,7 @@ def test_bug3_invoice_list_detail_summary_status_and_sql_count(
     finally:
         event.remove(engine, "before_cursor_execute", _count_sql)
     assert sql_count <= 12
+    assert all("balance_due" in item for item in r30.json()["items"])
 
     # Pagination page 2 with status=OVERDUE
     p2_res = client.get(

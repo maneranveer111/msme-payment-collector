@@ -17,7 +17,7 @@ from app.core.payment_helpers import (
     get_payment_allocated_total,
     get_payment_invoice_allocated_total,
 )
-from app.domain.ledger import LedgerEvent, LedgerEventKind, OverpaymentError
+from app.domain.ledger import LedgerEvent, LedgerEventKind, OverpaymentError, format_inr
 from app.db.session import get_db
 from app.models.buyer import Buyer
 from app.models.invoice import Invoice
@@ -174,6 +174,16 @@ def _get_locked_confirmed_invoice(
     return inv
 
 
+class ConflictDetailError(Exception):
+    """409 error carrying machine-readable code and max_allowed alongside detail."""
+
+    def __init__(self, detail: str, code: str, max_allowed: Decimal) -> None:
+        self.detail = detail
+        self.code = code
+        self.max_allowed = max_allowed
+        super().__init__(detail)
+
+
 def _apply_allocation_checked(
     db: Session,
     ctx: BusinessContext,
@@ -194,9 +204,11 @@ def _apply_allocation_checked(
         )
     allocated_now = get_payment_allocated_total(db, ctx.business.id, payment.id)
     if allocated_now + amount > payment.amount:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Allocation exceeds unallocated payment amount ({payment.amount - allocated_now})",
+        rem = payment.amount - allocated_now
+        raise ConflictDetailError(
+            detail=f"Allocation exceeds unallocated payment amount ({format_inr(rem)}).",
+            code="EXCEEDS_UNALLOCATED_PAYMENT",
+            max_allowed=rem,
         )
 
     # Dry-run ledger check as of max(payment.effective_on, today_ist()) so interest is consistent
@@ -205,9 +217,10 @@ def _apply_allocation_checked(
     try:
         compute_invoice_ledger_bundle(db, invoice, as_of=as_of, extra_events=extra)
     except OverpaymentError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Payment exceeds invoice balance on {exc.event_date}; max_allowed={exc.max_allowed}",
+        raise ConflictDetailError(
+            detail=str(exc),
+            code="OVERPAYMENT",
+            max_allowed=exc.max_allowed,
         ) from exc
     except ValueError as exc:
         raise HTTPException(
@@ -618,9 +631,10 @@ def release_allocation(
         db, ctx.business.id, pmt.id, payload.invoice_id
     )
     if payload.amount > net_on_inv:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Cannot release {payload.amount}; net allocated to this invoice is {net_on_inv}",
+        raise ConflictDetailError(
+            detail=f"Cannot release {format_inr(payload.amount)}; net allocated to this invoice is {format_inr(net_on_inv)}.",
+            code="RELEASE_EXCEEDS_ALLOCATED",
+            max_allowed=net_on_inv,
         )
 
     rel = PaymentAllocation(
@@ -861,9 +875,10 @@ def create_adjustment(
             db, inv, as_of=payload.effective_on, extra_events=extra
         )
     except OverpaymentError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Adjustment exceeds allowed amount on {exc.event_date}; max_allowed={exc.max_allowed}",
+        raise ConflictDetailError(
+            detail=str(exc),
+            code="OVERPAYMENT",
+            max_allowed=exc.max_allowed,
         ) from exc
     except ValueError as exc:
         raise HTTPException(

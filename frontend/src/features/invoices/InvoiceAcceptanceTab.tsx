@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { translateEnum } from "../../lib/labels";
+
 import { ApiError } from "../../api/client";
 import {
   useAcceptanceEvents,
@@ -199,8 +201,13 @@ export function InvoiceAcceptanceTab({
               <li key={ev.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <StatusChip label={ev.kind} tone="blue" />
-                    <span className="text-xs text-slate-500">{ev.source}</span>
+                    <StatusChip
+                      label={translateEnum(t, "acceptanceEventKind", ev.kind)}
+                      tone="blue"
+                    />
+                    <span className="text-xs text-slate-500">
+                      {translateEnum(t, "acceptanceSource", ev.source)}
+                    </span>
                   </div>
                   {ev.buyer_name && (
                     <p className="text-xs text-slate-700">{ev.buyer_name}</p>

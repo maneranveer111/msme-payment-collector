@@ -18,6 +18,7 @@ from app.core.invoice_helpers import (
     today_ist,
 )
 from app.core.payment_helpers import (
+    compute_bulk_invoice_snapshots,
     compute_bulk_invoice_statuses,
     compute_invoice_ledger_bundle,
     invoice_write_off_and_claim_flags,
@@ -193,15 +194,16 @@ def list_invoices(
     )
 
     as_of = today_ist()
-    status_map = compute_bulk_invoice_statuses(db, ctx.business.id, list(all_matching), as_of)
+    snapshot_map = compute_bulk_invoice_snapshots(db, ctx.business.id, list(all_matching), as_of)
     enriched: list[InvoiceResponse] = []
     for inv in all_matching:
-        st_str, warn_msg = status_map[inv.id]
+        st_str, warn_msg, bal_due = snapshot_map[inv.id]
         if status_filter and st_str != status_filter.strip().upper():
             continue
         item = InvoiceResponse.model_validate(inv)
         item.status = st_str
         item.needs_review_warning = warn_msg
+        item.balance_due = bal_due
         enriched.append(item)
 
     total = len(enriched)
@@ -216,11 +218,12 @@ def get_invoice(
     db: Session = Depends(get_db),
 ) -> InvoiceResponse:
     inv = _get_invoice_or_404(db, ctx.business.id, invoice_id)
-    status_map = compute_bulk_invoice_statuses(db, ctx.business.id, [inv], today_ist())
-    st_str, warn_msg = status_map[inv.id]
+    snapshot_map = compute_bulk_invoice_snapshots(db, ctx.business.id, [inv], today_ist())
+    st_str, warn_msg, bal_due = snapshot_map[inv.id]
     resp = InvoiceResponse.model_validate(inv)
     resp.status = st_str
     resp.needs_review_warning = warn_msg
+    resp.balance_due = bal_due
     return resp
 
 
@@ -676,6 +679,10 @@ def get_invoice_summary(
         eligibility=EligibilitySummary(eligibility=elig.value, reasons=reasons),
         acceptance_date=acc_date,
         appointed_day=app_day,
+        agreed_days=inv.agreed_days,
+        agreed_days_capped=bool(
+            inv.has_written_agreement and inv.agreed_days is not None and inv.agreed_days > 45
+        ),
         interest_start=int_start,
         interest_principal=principal,
         interest_includes_gst=settings.INTEREST_INCLUDES_GST,

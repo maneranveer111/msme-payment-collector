@@ -79,7 +79,7 @@ export function InvoiceFormPage() {
 
   const buyers = useMemo(() => buyersQuery.data?.items ?? [], [buyersQuery.data]);
   const filteredBuyers = useMemo(() => {
-    const q = buyerSearch.trim().toLowerCase();
+    const q = buyerSearch.replace(/[.\s]+$/, "").trim().toLowerCase();
     if (!q) return buyers;
     return buyers.filter(
       (b) =>
@@ -114,12 +114,15 @@ export function InvoiceFormPage() {
 
     let parsedAgreedDays: number | null = null;
     if (hasWrittenAgreement) {
-      if (!/^\d+$/.test(agreedDays.trim())) {
-        errs.agreed_days = t("invoices.agreedDaysRequired");
+      const trimmedDays = agreedDays.trim();
+      if (!trimmedDays) {
+        errs.agreed_days = t("invoices.agreedDaysEmpty");
+      } else if (!/^\d+$/.test(trimmedDays)) {
+        errs.agreed_days = t("invoices.agreedDaysWholeNumber");
       } else {
-        const d = parseInt(agreedDays.trim(), 10);
-        if (d < 0 || d > 45) {
-          errs.agreed_days = t("invoices.agreedDaysRequired");
+        const d = parseInt(trimmedDays, 10);
+        if (d < 0 || d > 365) {
+          errs.agreed_days = t("invoices.agreedDaysWholeNumber");
         } else {
           parsedAgreedDays = d;
         }
@@ -216,6 +219,18 @@ export function InvoiceFormPage() {
               </option>
             ))}
           </select>
+          {buyerSearch.trim() !== "" && filteredBuyers.length === 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+              <span>{t("invoices.noBuyerFound")}</span>
+              <button
+                type="button"
+                onClick={() => setBuyerSearch("")}
+                className="min-h-9 rounded border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-800 hover:bg-slate-100"
+              >
+                {t("common.clear")}
+              </button>
+            </div>
+          )}
           {fieldErrors.buyer_id && (
             <p role="alert" className="text-xs text-red-700">
               {fieldErrors.buyer_id}
@@ -428,11 +443,12 @@ export function InvoiceFormPage() {
                 id="inv-agreed-days"
                 type="number"
                 min={0}
-                max={45}
+                max={365}
                 value={agreedDays}
                 onChange={(e) => setAgreedDays(e.target.value)}
                 className="min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+              <p className="text-xs text-slate-500">{t("invoices.agreedDaysHelper")}</p>
               {fieldErrors.agreed_days && (
                 <p role="alert" className="text-xs text-red-700">
                   {fieldErrors.agreed_days}
